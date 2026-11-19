@@ -1,4 +1,5 @@
-import { normalizeRaid, Party, Raid, TeamCharacter } from "@/app/raids/model/types";
+import { normalizeRaid, Party, Raid, TeamCharacter, PartyContent } from "@/app/raids/model/types";
+import { adminDB } from "@/utiils/firebaseAdmin";
 import { EditBox } from "@/app/raids/ui/RaidsForm";
 import { firestore } from "@/utiils/firebase"
 import { addDoc, arrayUnion, collection, doc, documentId, getDoc, getDocs, limit, query, runTransaction, updateDoc, where } from "firebase/firestore"
@@ -167,6 +168,10 @@ const handlers: Record<ActionType, Handler> = {
     addParty: async (body) => {
         const partyId = body.partyId;
         const addParty: Party = body.addParty;
+        const contents: PartyContent[] = addParty.contents ?? [{ content: addParty.content, stages: addParty.stages }];
+        if (contents.length < 1 || contents.length > 5 || new Set(contents.map(item => item.content)).size !== contents.length || contents.some(item => !item.stages?.some(stage => stage.difficulty !== "선택안함"))) return NextResponse.json({ error: "콘텐츠와 난이도를 확인해 주세요." }, { status: 400 });
+        const bossDocs = await Promise.all(contents.map(item => adminDB.collection("boss").doc(item.content).get()));
+        if (bossDocs.some(doc => !doc.exists)) return NextResponse.json({ error: "콘텐츠를 찾을 수 없습니다." }, { status: 400 });
 
         if (!partyId) {
             return NextResponse.json({ error: 'Not found a raid with a specific ID.' }, { status: 300 });
@@ -178,7 +183,7 @@ const handlers: Record<ActionType, Handler> = {
                 return NextResponse.json({ error: 'Not found a raid with a specific ID.' }, { status: 300 });
             }
 
-            await updateDoc(arq, { party: arrayUnion(addParty) });
+            await updateDoc(arq, { party: arrayUnion({ ...addParty, contents }) });
             return NextResponse.json({ message: '데이터 수정이 정상적으로 처리되었습니다.' }, { status: 200 });
         }
     },
@@ -189,6 +194,13 @@ const handlers: Record<ActionType, Handler> = {
         const character: TeamCharacter = body.teamCharacter;
         try {
             const raidDoc = doc(firestore, 'raids', raidId);
+            if (!userId || character.userId !== userId || character.source === "discord") return NextResponse.json({ error: "참가자 정보가 올바르지 않습니다." }, { status: 400 });
+            const before = await getDoc(raidDoc);
+            const beforeParty: Party | undefined = (before.data()?.party ?? []).find((item: Party) => item.id === partyId);
+            if (!beforeParty) return NextResponse.json({ error: "모집을 찾을 수 없습니다." }, { status: 404 });
+            const contentIds = beforeParty.contents?.map(item => item.content) ?? [beforeParty.content];
+            const bossSnapshots = await Promise.all(contentIds.map(id => getDoc(doc(firestore, "boss", id))));
+            const capacity = Math.min(...bossSnapshots.map(snapshot => Number(snapshot.data()?.max ?? 0)));
 
             const nextPartys = await runTransaction(firestore, async (tx) => {
                 const raidSnapshot = await tx.get(raidDoc);
@@ -198,6 +210,8 @@ const handlers: Record<ActionType, Handler> = {
                 const party = partys.find(p => p.id === partyId);
 
                 if (!party) throw new Error('PARTY_NOT_FOUND');
+                if (!(raidSnapshot.data()?.members ?? []).includes(userId)) throw new Error("NOT_RAID_MEMBER");
+                if (party.teams.length >= capacity) throw new Error("PARTY_FULL");
                 if (party.teams.some(t => t.userId === userId)) throw new Error('ALREADY_JOINED');
                 if (isAlreadyExistPosition(character, party.teams)) throw new Error('ALREADY_EXISTS');
 
@@ -329,7 +343,7 @@ const handlers: Record<ActionType, Handler> = {
                 const party = partys.find(p => p.id === partyId);
 
                 if (!party) throw new Error('PARTY_NOT_FOUND');
-                if (!isHaveUserIdByParty(party.teams, notUserId) || !isHaveUserIdByParty(party.teams, changeUserId)) throw new Error('NOT_FOUND_USERID');
+                if (!isHaveUserIdByParty(party.teams, notUserId) || !isHaveUserIdByParty(party.teams, changeUserId) || party.teams.some(t => t.userId === changeUserId && t.source === "discord")) throw new Error('NOT_FOUND_USERID');
 
                 const changeTeams = party.teams.map(t => {
                     if (t.userId === notUserId) return { ...t, isManager: false };
@@ -401,7 +415,11 @@ const handlers: Record<ActionType, Handler> = {
         const box: EditBox = body.editBox;
         const boxDate: Date = body.boxDate;
         const boxContent = body.boxContent;
-        const partyLength: number = body.partyLength;
+        const contents: PartyContent[] = body.contents ?? [{ content: boxContent, stages: box.stages }];
+        if (contents.length < 1 || contents.length > 5 || new Set(contents.map(item => item.content)).size !== contents.length || contents.some(item => !item.stages?.some(stage => stage.difficulty !== "선택안함"))) return NextResponse.json({ error: "콘텐츠와 난이도를 확인해 주세요." }, { status: 400 });
+        const bossDocs = await Promise.all(contents.map(item => adminDB.collection("boss").doc(item.content).get()));
+        if (bossDocs.some(doc => !doc.exists)) return NextResponse.json({ error: "콘텐츠를 찾을 수 없습니다." }, { status: 400 });
+        const maxMembers = Math.min(...bossDocs.map(doc => Number(doc.data()?.max ?? 0)));
         try {
             const raidDoc = doc(firestore, 'raids', raidId);
 
@@ -413,6 +431,9 @@ const handlers: Record<ActionType, Handler> = {
                 const party = partys.find(p => p.id === partyId);
 
                 if (!party) throw new Error('PARTY_NOT_FOUND');
+                if (party.teams.length > maxMembers) throw new Error("PARTY_CAPACITY");
+                const slots = Array.from({ length: maxMembers }, (_, index) => ({ partyIndex: Math.floor(index / 4) + 1, position: index % 4 + 1 }));
+                const teams = party.teams.map((member, index) => ({ ...member, ...slots[index] }));
 
                 const nextPartys = partys.map(p => {
                     if (p.id !== partyId) return p;
@@ -422,7 +443,8 @@ const handlers: Record<ActionType, Handler> = {
                         date: boxDate,
                         content: boxContent,
                         stages: box.stages,
-                        teams: p.teams.filter(t => t.partyIndex <= partyLength)
+                        contents,
+                        teams
                     }
                 })
 
@@ -437,6 +459,7 @@ const handlers: Record<ActionType, Handler> = {
             if (e.message === "PARTY_NOT_FOUND") {
                 return NextResponse.json({ error: '찾고자 한 파티가 존재하지 않습니다.' }, { status: 400 });
             }
+            if (e.message === "PARTY_CAPACITY") return NextResponse.json({ error: "현재 참가 인원이 변경 후 정원을 초과합니다." }, { status: 409 });
             console.log(e);
             return NextResponse.json({ error: '데이터 처리 중 문제가 발생하였습니다.' }, { status: 500 });
         }

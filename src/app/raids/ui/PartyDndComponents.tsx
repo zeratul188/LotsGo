@@ -9,6 +9,7 @@ import type { RaidMember } from "../../api/raids/members/route";
 import type { DragableParty, TeamMember } from "../model/types";
 import { toSlots } from "../lib/raidsFeat";
 import { getCharacterInfoById } from "../lib/raidListFeat";
+import DiscordIcon from "@/Icons/DiscordIcon";
 
 export function PartyCard({ members, party, partyIndex }: { members: RaidMember[], party: DragableParty, partyIndex: number }) {
     const slots = toSlots(party);
@@ -35,7 +36,7 @@ function PartySlot({ partyId, slotIndex, member, members }: PartySlotProps) {
         id: `char:${partyId}:${member?.userId}`,
     });
     const style = transform ? {transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`} : undefined;
-    const character = member ? getCharacterInfoById(members, member.userId, member.nickname) : null;
+    const character = member ? member.source === "discord" ? { job: member.job ?? "", level: member.level ?? 0, server: member.server ?? "" } : getCharacterInfoById(members, member.userId, member.nickname) : null;
 
     return (
         <div
@@ -72,7 +73,7 @@ function PartySlot({ partyId, slotIndex, member, members }: PartySlotProps) {
                         </div>
                         <div className="flex gap-1">
                             <p className="fadedtext text-[9pt] grow">{character.job} · Lv.{character.level} · {character.server}</p>
-                            <p className="fadedtext text-[9pt]">{member.userId}</p>
+                            <p className="fadedtext flex items-center gap-1 text-[9pt]">{member.source === "discord" ? <><DiscordIcon className="h-4 w-4"/>{member.discordNickname ?? member.userId}</> : member.userId}</p>
                         </div>
                     </div>
                 </div>

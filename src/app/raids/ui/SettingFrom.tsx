@@ -1,7 +1,7 @@
 import { AppDispatch, RootState } from "@/app/store/store"
 import { MemberBox, Raid } from "../model/types"
-import { addToast, Button, Checkbox, cn, Code, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Switch } from "@heroui/react"
-import { ReactNode, useState } from "react"
+import { addToast, Button, Checkbox, cn, Code, Input, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, Select, SelectItem, Switch } from "@heroui/react"
+import { ReactNode, useEffect, useState } from "react"
 import { useSelector } from "react-redux"
 import { getMemberBoxs, handleChangeLink, handleChangeManager, handleChangeName, handleChangePublicSetting, handleChangePwd, handleChangePwdSetting, handleDeleteRaid, handleLeaveRaid, isManagerByUserId } from "../lib/settingFeat"
 import { RaidMember } from "@/app/api/raids/members/route"
@@ -88,6 +88,40 @@ export function PartySettingComponent({ raid, members, dispatch }: PartySettingC
 
     const userId = useSelector((state: RootState) => state.party.userId);
     const isManager = isManagerByUserId(raid, userId);
+    const [discordGuilds, setDiscordGuilds] = useState<Array<{ id: string, name: string, botInstalled: boolean }>>([]);
+    const [linkedGuildId, setLinkedGuildId] = useState("");
+    const [linkedGuildName, setLinkedGuildName] = useState("");
+    const [selectedGuildId, setSelectedGuildId] = useState("");
+    const [discordBusy, setDiscordBusy] = useState(false);
+    const [discordError, setDiscordError] = useState("");
+    useEffect(() => {
+        if (!isManager) return;
+        fetch(`/api/raids/discord?raidId=${encodeURIComponent(raid.id)}`, { cache: "no-store" }).then(async res => {
+            const data = await res.json();
+            setLinkedGuildId(data.linkedGuildId ?? "");
+            setLinkedGuildName(data.linkedGuildName ?? "");
+            if (!res.ok) throw new Error(data.error ?? "DISCORD_ERROR");
+            setDiscordGuilds(data.guilds ?? []);
+            setDiscordError("");
+        }).catch(error => {
+            setDiscordGuilds([]);
+            setDiscordError(error instanceof Error ? error.message : "DISCORD_ERROR");
+        });
+    }, [raid.id, isManager]);
+    const changeDiscordLink = async (remove: boolean) => {
+        setDiscordBusy(true);
+        try {
+            const response = await fetch("/api/raids/discord", { method: remove ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raidId: raid.id, guildId: selectedGuildId }) });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.error ?? "처리에 실패했습니다.");
+            setLinkedGuildId(remove ? "" : selectedGuildId);
+            setLinkedGuildName(remove ? "" : result.guildName ?? "");
+            addToast({ title: remove ? "연동 해제" : "서버 연동", description: remove ? "디스코드 참가자를 모두 참여 취소했습니다." : "디스코드 서버를 연동했습니다.", color: "success" });
+            if (remove) window.location.reload();
+        } catch (error) {
+            addToast({ title: "처리 오류", description: error instanceof Error ? error.message : "다시 시도해 주세요.", color: "danger" });
+        } finally { setDiscordBusy(false); }
+    };
 
     const onChangeName = handleChangeName(changeName, raid, dispatch, setLoadingChangeName);
     const onPressCopyToClipboard = async () => {
@@ -195,6 +229,26 @@ export function PartySettingComponent({ raid, members, dispatch }: PartySettingC
                                 <p className="mt-0.5 text-xs text-default-500">{raid.isOpen ? "파티 찾기에 노출되고 있습니다." : "초대코드로만 참여할 수 있습니다."}</p>
                             </div>
                             <Switch isSelected={raid.isOpen} isDisabled={!isManager || isDisablePublic} onValueChange={onValueChangePublic} aria-label="파티 공개 여부"/>
+                        </div>
+                        <PermissionNotice show={!isManager}/>
+                    </SettingRow>
+                </SettingGroup>
+
+                <SettingGroup title="디스코드 서버 연동" description="파티장 계정이 관리하는 서버를 연결할 수 있습니다.">
+                    <SettingRow title="서버 선택" description={<>
+                        <p>{linkedGuildId ? <>연동된 서버: <span className="font-semibold text-foreground">{linkedGuildName || discordGuilds.find(guild => guild.id === linkedGuildId)?.name || "이름 확인 불가"}</span> · ID: {linkedGuildId}</> : "파티당 서버 하나를 연결할 수 있습니다."}</p>
+                        {discordError === "DISCORD_GUILD_AUTH_REQUIRED" && <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="text-xs text-warning-600 dark:text-warning-400">서버 목록 조회 권한이 필요합니다.</span>
+                            <Button as="a" href="/api/integrations/discord/connect?mode=guilds&returnTo=%2Fraids" color="warning" variant="flat" size="sm">권한 승인</Button>
+                        </div>}
+                    </>}>
+                        <Select label="디스코드 서버" placeholder="서버 선택" selectedKeys={selectedGuildId ? new Set([selectedGuildId]) : new Set([])} renderValue={() => discordGuilds.find(guild => guild.id === selectedGuildId)?.name ?? "서버 선택"} onSelectionChange={keys => setSelectedGuildId(String(Array.from(keys)[0] ?? ""))} isDisabled={!isManager || !!linkedGuildId} className="w-full">
+                            {discordGuilds.map(guild => <SelectItem key={guild.id} textValue={guild.name} isDisabled={!guild.botInstalled}>{guild.name}{guild.botInstalled ? "" : " · 봇 설치 필요"}</SelectItem>)}
+                        </Select>
+                        {discordError && discordError !== "DISCORD_GUILD_AUTH_REQUIRED" ? <p className="text-sm text-danger">서버 목록을 불러오지 못했습니다. ({discordError})</p> : !discordError && discordGuilds.length === 0 ? <p className="text-sm text-default-500">관리 권한이 있는 디스코드 서버가 없습니다.</p> : null}
+                        <div className="flex gap-2">
+                            <Button color="primary" isDisabled={!isManager || !!linkedGuildId || !selectedGuildId} isLoading={discordBusy} onPress={() => changeDiscordLink(false)}>연동하기</Button>
+                            <Button color="danger" variant="flat" isDisabled={!isManager || !linkedGuildId} isLoading={discordBusy} onPress={() => { if (window.confirm("연동을 해제하면 모든 디스코드 참가자의 참여가 취소됩니다. 계속할까요?")) changeDiscordLink(true); }}>연동 해제</Button>
                         </div>
                         <PermissionNotice show={!isManager}/>
                     </SettingRow>

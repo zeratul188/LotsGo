@@ -1,5 +1,5 @@
 import { dateValueToDate, SetStateFn } from "@/utiils/utils";
-import { DragableParty, Party, PartyResponse, Raid, TeamCharacter, TeamMember } from "../model/types";
+import { DragableParty, Party, PartyContent, PartyResponse, Raid, TeamCharacter, TeamMember, getPartyContents } from "../model/types";
 import { ControlStage } from "../../checklist/model/types";
 import { DateValue } from "@internationalized/date";
 import { addToast, Selection, SharedSelection } from "@heroui/react";
@@ -29,6 +29,7 @@ export async function handleAddParty(
     date: DateValue | null,
     content: string,
     stages: ControlStage[],
+    contents: PartyContent[],
     partys: Party[],
     onClose: () => void,
     setLoadingAdd: SetStateFn<boolean>,
@@ -47,6 +48,7 @@ export async function handleAddParty(
             date: (dateValueToDate(date) ?? now).toISOString(),
             content: content,
             stages: stages,
+            contents,
             teams: []
         }
         const res = await fetch(`/api/raids`, {
@@ -166,7 +168,7 @@ export function filterPartys(bosses: Boss[], searchContent: Selection): (party: 
                 }
                 return bValue - aValue;
             })[selectedIndex];
-            const isSameBossContent = getBossById(bosses, party.content)?.name === selectedBoss.name;
+            const isSameBossContent = getPartyContents(party).some(item => getBossById(bosses, item.content)?.name === selectedBoss.name);
             return isSameBossContent;
         }
     }
@@ -326,7 +328,7 @@ export function getTeamCharactersList(raid: Raid | null, partyId: string | null)
     if (!raid || !partyId) return [];
     const findParty = raid.party.find(p => p.id === partyId);
     if (!findParty) return [];
-    return findParty.teams.filter(t => !t.isManager);
+    return findParty.teams.filter(t => !t.isManager && t.source !== "discord");
 }
 
 // 공대장 변경 이벤트 함수
@@ -454,7 +456,7 @@ export function onSelectionChangeContent(bosses: Boss[], box: EditBox, setBox: S
     return (keys: SharedSelection) => {
         const content = Array.from(keys)[0];
         if (!content) {
-            setBox(prev => ({ ...prev, stages: [], content: keys }));
+            setBox(prev => ({ ...prev, stages: [], content: keys, contents: prev.contents.slice(1) }));
             return;
         }
         const findBoss = getBossesById(bosses, content.toString());
@@ -467,7 +469,7 @@ export function onSelectionChangeContent(bosses: Boss[], box: EditBox, setBox: S
                 }
                 newStages.push(newStage);
             }
-            setBox(prev => ({ ...prev, stages: newStages, content: keys }));
+            setBox(prev => ({ ...prev, stages: newStages, content: keys, contents: [{ content: content.toString(), stages: newStages }, ...prev.contents.slice(1).filter(item => item.content !== content.toString())] }));
         }
     }
 }
@@ -489,7 +491,7 @@ export function onSelectionChangeStages(idx: number, box: EditBox, setBox: SetSt
                     cloneStages[i].difficulty = '선택안함';
                 }
             }
-            setBox(prev => ({ ...prev, stages: cloneStages }));
+            setBox(prev => ({ ...prev, stages: cloneStages, contents: [{ content: String(Array.from(prev.content)[0]), stages: cloneStages }, ...prev.contents.slice(1)] }));
         }
     }
 }
@@ -509,8 +511,8 @@ type EditPartyPayload = {
 export async function handleEditParty(ui: EditPartyUI, payload: EditPartyPayload) {
     ui.setLoadingEdit(true);
     const findParty = payload.raid.party.find(p => p.id === payload.partyId);
-    const findBoss = getBossDataById(payload.bosses, Array.from(payload.box.content)[0].toString() ?? 'null');
-    if (!findParty || !findBoss) {
+    const maxMembers = Math.min(...payload.box.contents.map(item => getBossDataById(payload.bosses, item.content)?.max ?? 0));
+    if (!findParty || !Number.isFinite(maxMembers) || maxMembers < findParty.teams.length) {
         addToast({
             title: `오류 발생!`,
             description: `처리 중 문제가 발생하였습니다.`,
@@ -530,7 +532,8 @@ export async function handleEditParty(ui: EditPartyUI, payload: EditPartyPayload
             editBox: payload.box,
             boxDate: (dateValueToDate(payload.box.date) ?? now).toISOString(),
             boxContent: Array.from(payload.box.content)[0].toString(),
-            partyLength: Math.ceil(findBoss.max/4)
+            contents: payload.box.contents,
+            maxMembers
         })
     });
     if (!res.ok) {
@@ -563,7 +566,7 @@ export async function handleEditParty(ui: EditPartyUI, payload: EditPartyPayload
 
 // 파티 수정 버튼 비활성화 조건
 export function isDisableEditParty(box: EditBox): boolean {
-    return box.name === '' || Array.from(box.content).length === 0 || !box.date || box.stages.every(s => s.difficulty === '선택안함');
+    return box.name === '' || Array.from(box.content).length === 0 || !box.date || box.contents.length > 5 || box.contents.some(item => isSelectedDifficulty(item.stages));
 }
 
 // 파티 시너지 가져오기
