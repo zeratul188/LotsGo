@@ -8,14 +8,7 @@ export type TeamCharacter = {
     nickname: string,
     userId: string,
     type: string,
-    isManager: boolean,
-    source?: "discord" | "lotsgo",
-    discordUserId?: string,
-    discordNickname?: string,
-    job?: string,
-    level?: number,
-    server?: string,
-    combatPower?: number
+    isManager: boolean
 }
 
 export type PartyContent = { content: string, stages: ControlStage[] };
@@ -50,8 +43,7 @@ export type Raid = {
     party: Party[],
     weeklySchedule: WeeklyRaidSchedule[],
     weeklyScheduleMemberIds?: string[],
-    scheduleTables: RaidScheduleTable[],
-    discordGuildId?: string | null
+    scheduleTables: RaidScheduleTable[]
 }
 
 export type RaidScheduleWeekday =
@@ -163,12 +155,7 @@ export type TeamMember = {
     nickname: string,
     type: string,
     isManager: boolean,
-    partyIndex: number,
-    source?: "discord" | "lotsgo",
-    discordNickname?: string,
-    job?: string,
-    level?: number,
-    server?: string
+    partyIndex: number
 }
 
 export type DragableParty = {

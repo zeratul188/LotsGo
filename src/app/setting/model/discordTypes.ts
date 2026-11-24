@@ -10,5 +10,6 @@ export type DiscordConnectionStatus = {
     linked: false
 } | {
     linked: true,
-    user: DiscordConnectionUser
+    user: DiscordConnectionUser,
+    guildsAuthorized?: boolean
 }

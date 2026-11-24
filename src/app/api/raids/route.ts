@@ -194,12 +194,12 @@ const handlers: Record<ActionType, Handler> = {
         const character: TeamCharacter = body.teamCharacter;
         try {
             const raidDoc = doc(firestore, 'raids', raidId);
-            if (!userId || character.userId !== userId || character.source === "discord") return NextResponse.json({ error: "참가자 정보가 올바르지 않습니다." }, { status: 400 });
+            if (!userId || character.userId !== userId) return NextResponse.json({ error: "참가자 정보가 올바르지 않습니다." }, { status: 400 });
             const before = await getDoc(raidDoc);
             const beforeParty: Party | undefined = (before.data()?.party ?? []).find((item: Party) => item.id === partyId);
             if (!beforeParty) return NextResponse.json({ error: "모집을 찾을 수 없습니다." }, { status: 404 });
             const contentIds = beforeParty.contents?.map(item => item.content) ?? [beforeParty.content];
-            const bossSnapshots = await Promise.all(contentIds.map(id => getDoc(doc(firestore, "boss", id))));
+            const bossSnapshots = await Promise.all(contentIds.map(id => adminDB.collection("boss").doc(id).get()));
             const capacity = Math.min(...bossSnapshots.map(snapshot => Number(snapshot.data()?.max ?? 0)));
 
             const nextPartys = await runTransaction(firestore, async (tx) => {
@@ -243,7 +243,10 @@ const handlers: Record<ActionType, Handler> = {
             if (e.message === "ALREADY_EXISTS") {
                 return NextResponse.json({ error: '이미 해당 파티의 자리에 참여한 사람이 있습니다.' }, { status: 400 });
             }
-            return NextResponse.json({ error: '데이터 처리 중 문제가 발생하였습니다.' }, { status: 500 });
+            if (e.message === "NOT_RAID_MEMBER") return NextResponse.json({ error: "로츠고 파티에 가입한 뒤 참여해 주세요." }, { status: 403 });
+            const code = typeof e.code === "string" ? e.code : "PARTICIPATION_FAILED";
+            console.error("Raid participation failed", { code, name: e.name });
+            return NextResponse.json({ error: '데이터 처리 중 문제가 발생하였습니다.', code }, { status: 500 });
         }
     },
     cancelInvolvedParty: async (body) => {
@@ -343,7 +346,7 @@ const handlers: Record<ActionType, Handler> = {
                 const party = partys.find(p => p.id === partyId);
 
                 if (!party) throw new Error('PARTY_NOT_FOUND');
-                if (!isHaveUserIdByParty(party.teams, notUserId) || !isHaveUserIdByParty(party.teams, changeUserId) || party.teams.some(t => t.userId === changeUserId && t.source === "discord")) throw new Error('NOT_FOUND_USERID');
+                if (!isHaveUserIdByParty(party.teams, notUserId) || !isHaveUserIdByParty(party.teams, changeUserId)) throw new Error('NOT_FOUND_USERID');
 
                 const changeTeams = party.teams.map(t => {
                     if (t.userId === notUserId) return { ...t, isManager: false };

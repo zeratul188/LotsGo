@@ -37,7 +37,6 @@ import { CrownIcon } from "@/Icons/CrownIcon";
 import DeleteIcon from "@/app/icons/DeleteIcon";
 import { EditIcon } from "@/Icons/EditIcon";
 import PersonIcon from "@/Icons/PersonIcon";
-import DiscordIcon from "@/Icons/DiscordIcon";
 import JobEmblemIcon from "@/Icons/JobEmblemIcon";
 import { PartyCard } from "./PartyDndComponents";
 import SearchEmptyIcon from "@/Icons/SearchEmptyIcon";
@@ -379,7 +378,7 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
                                                                 : "border-rose-200 bg-rose-50/50 hover:bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/[0.06]"
                                                         )}>
                                                         <div className="w-full flex gap-3 items-center">
-                                                            <JobEmblemIcon job={teamCharacter.job ?? getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).job} size={32} className="text-black dark:text-white"/>
+                                                            <JobEmblemIcon job={getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).job} size={32} className="text-black dark:text-white"/>
                                                             <div className="grow text-left">
                                                                 <div className="flex gap-1">
                                                                     <div className="flex items-center grow gap-1">
@@ -398,8 +397,8 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
                                                                     </div>
                                                                 </div>
                                                                 <div className="flex gap-1">
-                                                                    <p className="fadedtext text-[9pt] grow">{teamCharacter.job ?? getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).job} · Lv.{teamCharacter.level ?? getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).level} · {teamCharacter.server ?? getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).server}</p>
-                                                                    <p className="fadedtext flex items-center gap-1 text-[9pt]">{teamCharacter.source === "discord" ? <><DiscordIcon className="h-4 w-4"/>{teamCharacter.discordNickname ?? teamCharacter.discordUserId ?? teamCharacter.userId}</> : teamCharacter.userId}</p>
+                                                                    <p className="fadedtext text-[9pt] grow">{getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).job} · Lv.{getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).level} · {getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).server}</p>
+                                                                    <p className="fadedtext flex items-center gap-1 text-[9pt]">{teamCharacter.userId}</p>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -484,7 +483,7 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
                     </Card>
                 ))}
             </div>
-            <Modal isOpen={!!kickPartyId} onOpenChange={open => { if (!open) setKickPartyId(null); }} classNames={raidModalClassNames}><ModalContent>{onClose => <><ModalHeader>참가자 관리</ModalHeader><ModalBody>{kickCandidates.length === 0 ? <p className="rounded-xl border border-default-200 bg-default-50/60 p-5 text-center text-sm text-default-500 dark:border-white/10 dark:bg-white/[0.03]">추방할 인원이 없습니다.</p> : kickCandidates.map(member => <div key={member.userId} className="flex items-center justify-between rounded-xl border border-default-200 p-3 dark:border-white/10"><div><p className="font-semibold">{member.nickname}</p><p className="text-xs text-default-500">{member.source === "discord" ? `Discord · ${member.discordNickname ?? member.discordUserId ?? member.userId}` : member.userId}</p></div><Button size="sm" color="danger" variant="flat" isLoading={kickBusy} onPress={async () => { setKickBusy(true); try { const response = await fetch("/api/raids/kick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raidId: selectedParty?.id, partyId: kickPartyId, userId: member.userId }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error); dispatch(updatePartys({ id: selectedParty!.id, partys: result.partys })); addToast({ title: "참여 취소", color: "success" }); } catch (error) { addToast({ title: "처리 오류", description: error instanceof Error ? error.message : "다시 시도해 주세요.", color: "danger" }); } finally { setKickBusy(false); } }}>추방</Button></div>)}</ModalBody><ModalFooter><Button onPress={onClose}>닫기</Button></ModalFooter></>}</ModalContent></Modal>
+            <Modal isOpen={!!kickPartyId} onOpenChange={open => { if (!open) setKickPartyId(null); }} classNames={raidModalClassNames}><ModalContent>{onClose => <><ModalHeader>참가자 관리</ModalHeader><ModalBody>{kickCandidates.length === 0 ? <p className="rounded-xl border border-default-200 bg-default-50/60 p-5 text-center text-sm text-default-500 dark:border-white/10 dark:bg-white/[0.03]">추방할 인원이 없습니다.</p> : kickCandidates.map(member => <div key={member.userId} className="flex items-center justify-between rounded-xl border border-default-200 p-3 dark:border-white/10"><div><p className="font-semibold">{member.nickname}</p><p className="text-xs text-default-500">{member.userId}</p></div><Button size="sm" color="danger" variant="flat" isLoading={kickBusy} onPress={async () => { setKickBusy(true); try { const response = await fetch("/api/raids/kick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raidId: selectedParty?.id, partyId: kickPartyId, userId: member.userId }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error); dispatch(updatePartys({ id: selectedParty!.id, partys: result.partys })); addToast({ title: "참여 취소", color: "success" }); } catch (error) { addToast({ title: "처리 오류", description: error instanceof Error ? error.message : "다시 시도해 주세요.", color: "danger" }); } finally { setKickBusy(false); } }}>추방</Button></div>)}</ModalBody><ModalFooter><Button onPress={onClose}>닫기</Button></ModalFooter></>}</ModalContent></Modal>
             <div className={clsx(
                 `w-full h-[500px] flex items-center justify-center flex-col gap-3 text-center`,
                 filteredParties.length === 0 ? '' : 'hidden'
@@ -985,12 +984,7 @@ function ChangePositionModal({ui, payload}: ChangePositionModalProps) {
                     nickname: c.nickname,
                     type: c.type,
                     isManager: c.isManager,
-                    partyIndex: c.position,
-                    source: c.source,
-                    discordNickname: c.discordNickname,
-                    job: c.job,
-                    level: c.level,
-                    server: c.server
+                    partyIndex: c.position
                 }))
                 tempPartys.push({
                     id: `party-${i}`,

@@ -3,6 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDB } from "@/utiils/firebaseAdmin";
 import { getAuthenticatedMemberSession } from "@/lib/serverSession";
 import { getLotsGoCookieDomain } from "@/lib/auth";
+import { getDiscordGuildAuthorizationId } from "@/lib/discordGuild";
 
 type StoredDiscordConnection = {
     userId?: unknown,
@@ -37,8 +38,14 @@ export async function GET(req: NextRequest) {
             return NextResponse.json({ linked: false });
         }
 
+        const guildAuthorization = await adminDB.collection("discordGuildAuthorizations").doc(getDiscordGuildAuthorizationId(discord.userId)).get();
+        const guildAuthorizationData = guildAuthorization.data();
         return NextResponse.json({
             linked: true,
+            guildsAuthorized: guildAuthorizationData?.lotsgoUserId === session.userId
+                && guildAuthorizationData?.discordUserId === discord.userId
+                && typeof guildAuthorizationData?.scope === "string"
+                && guildAuthorizationData.scope.split(" ").includes("guilds"),
             user: {
                 id: discord.userId,
                 username: typeof discord.username === "string" ? discord.username : "",

@@ -328,7 +328,7 @@ export function getTeamCharactersList(raid: Raid | null, partyId: string | null)
     if (!raid || !partyId) return [];
     const findParty = raid.party.find(p => p.id === partyId);
     if (!findParty) return [];
-    return findParty.teams.filter(t => !t.isManager && t.source !== "discord");
+    return findParty.teams.filter(t => !t.isManager);
 }
 
 // 공대장 변경 이벤트 함수

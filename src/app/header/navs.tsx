@@ -66,6 +66,11 @@ const menuItems = [
         item: "파티",
         link: '/raids',
         icon: <RaidIcon size={24}/>
+    },
+    {
+        item: "Discord",
+        link: '/discord',
+        icon: <DiscordIcon className="w-6 h-6"/>
     }
 ];
 
@@ -320,6 +325,7 @@ export function NavContents() {
         { href: "/character", label: "전투정보실" },
         { href: "/addons", label: "도구" },
         { href: "/raids", label: "파티" },
+        { href: "/discord", label: "Discord" },
     ];
 
     return (
