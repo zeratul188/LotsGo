@@ -90,7 +90,8 @@ export type ManageableDiscordGuild = {
     name: string,
     icon: string | null,
     owner: boolean,
-    botInstalled: boolean
+    botInstalled: boolean,
+    canManage?: boolean
 }
 
 export type DiscordGuildChannel = {
@@ -313,7 +314,8 @@ function getBotAuthorization(): string {
 
 export async function getManageableDiscordGuilds(
     req: NextRequest,
-    session: AuthenticatedMemberSession
+    session: AuthenticatedMemberSession,
+    includeAll = false
 ): Promise<{ guilds: ManageableDiscordGuild[], botUserId: string }> {
     const accessToken = await getGuildAccessToken(req, session);
     const botAuthorization = getBotAuthorization();
@@ -330,12 +332,13 @@ export async function getManageableDiscordGuilds(
         botUserId: botUser.id,
         guilds: userGuilds
             .filter(guild => typeof guild?.id === "string" && typeof guild.name === "string")
-            .filter(guild => guild.owner === true || (toPermission(guild.permissions) & ADMINISTRATOR) === ADMINISTRATOR)
+            .filter(guild => includeAll || guild.owner === true || (toPermission(guild.permissions) & ADMINISTRATOR) === ADMINISTRATOR)
             .map(guild => ({
                 id: guild.id,
                 name: guild.name,
                 icon: guild.icon,
                 owner: guild.owner === true,
+                canManage: guild.owner === true || (toPermission(guild.permissions) & ADMINISTRATOR) === ADMINISTRATOR,
                 botInstalled: botGuildIds.has(guild.id)
             }))
             .sort((a, b) => Number(b.botInstalled) - Number(a.botInstalled) || a.name.localeCompare(b.name, "ko"))
@@ -508,6 +511,19 @@ export async function deleteDiscordMessage(channelId: string, messageId: string)
     await discordFetch<void>(`/channels/${channelId}/messages/${messageId}`, getBotAuthorization(), {
         method: "DELETE"
     });
+}
+
+export async function getDiscordGuildMemberName(guildId: string, userId: string): Promise<string | null> {
+    try {
+        const member = await discordFetch<{ nick?: string | null, user?: { username?: string, global_name?: string | null } }>(
+            `/guilds/${guildId}/members/${userId}`, getBotAuthorization()
+        );
+        const username = member.user?.username;
+        if (!username) return null;
+        return `${member.nick || member.user?.global_name || username} (@${username})`;
+    } catch {
+        return null;
+    }
 }
 
 export function isDiscordApiNotFound(error: unknown): boolean {

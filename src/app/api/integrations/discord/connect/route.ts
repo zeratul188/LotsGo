@@ -107,7 +107,7 @@ export async function GET(req: NextRequest) {
     try {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) {
-            return NextResponse.redirect(new URL("/login?returnTo=%2Fsetting%3Ftab%3Ddiscord", req.url));
+            return NextResponse.redirect(new URL("/login?returnTo=%2Fdiscord", req.url));
         }
 
         const state = crypto.randomBytes(32).toString("base64url");
@@ -120,7 +120,7 @@ export async function GET(req: NextRequest) {
         const requestedReturnTo = req.nextUrl.searchParams.get("returnTo");
         const returnTo = requestedReturnTo?.startsWith("/") && !requestedReturnTo.startsWith("//")
             ? requestedReturnTo
-            : "/setting?tab=discord";
+            : "/discord";
 
         if (mode === "refresh") {
             const silentResponse = await refreshDiscordProfileWithoutOAuth(req, session, returnTo);
@@ -168,6 +168,6 @@ export async function GET(req: NextRequest) {
         return response;
     } catch (error) {
         console.error("Failed to start Discord OAuth", error);
-        return NextResponse.redirect(new URL("/setting?tab=discord&discord=configuration-error", req.url));
+        return NextResponse.redirect(new URL("/discord?discord=configuration-error", req.url));
     }
 }

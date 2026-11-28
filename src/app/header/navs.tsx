@@ -236,9 +236,9 @@ export function NavMenu() {
                                 fullWidth
                                 as={Link}
                                 radius="sm"
-                                href="/setting?tab=discord"
-                                color={pathname.startsWith('/setting') ? "primary" : "default"}
-                                variant={pathname.startsWith('/setting') ? "flat" : "light"}
+                                href="/discord"
+                                color={pathname.startsWith('/discord') ? "primary" : "default"}
+                                variant={pathname.startsWith('/discord') ? "flat" : "light"}
                                 startContent={<DiscordIcon className="h-6 w-6 text-[#5865F2]"/>}
                                 className="h-11 justify-start px-3 text-md font-medium">
                                 Discord 연동

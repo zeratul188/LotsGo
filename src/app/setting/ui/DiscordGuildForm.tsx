@@ -27,6 +27,7 @@ import type {
 import DiscordNicknameForm from "./DiscordNicknameForm";
 import DiscordVoiceForm from "./DiscordVoiceForm";
 import DiscordBotInstallNotice from "./DiscordBotInstallNotice";
+import DiscordPartyList from "@/app/discord/DiscordPartyList";
 
 const defaultForm: DiscordWelcomeForm = {
     channelId: "",
@@ -113,7 +114,8 @@ function roleColor(color: number): string {
     return color > 0 ? `#${color.toString(16).padStart(6, "0")}` : "#99aab5";
 }
 
-export default function DiscordGuildComponent() {
+export default function DiscordGuildComponent({ embeddedGuildId }: { embeddedGuildId?: string }) {
+    const embedded = embeddedGuildId !== undefined;
     const searchParams = useSearchParams();
     const shownResult = useRef<string | null>(null);
     const hasLoadedGuilds = useRef(false);
@@ -153,7 +155,7 @@ export default function DiscordGuildComponent() {
             setGuilds(data.guilds);
             setBotUserId(data.botUserId);
             setNeedsAuthorization(false);
-            setSelectedGuildId(current => current || data.guilds[0]?.id || "");
+            setSelectedGuildId(current => embedded ? embeddedGuildId : current || data.guilds[0]?.id || "");
         } catch (error) {
             if ((error as Error & { code?: string }).code === "DISCORD_GUILD_AUTH_REQUIRED") {
                 setNeedsAuthorization(true);
@@ -174,6 +176,10 @@ export default function DiscordGuildComponent() {
         hasLoadedGuilds.current = true;
         void loadGuilds();
     }, []);
+
+    useEffect(() => {
+        if (embedded) setSelectedGuildId(embeddedGuildId);
+    }, [embedded, embeddedGuildId]);
 
     useEffect(() => {
         const result = searchParams.get("discord");
@@ -320,7 +326,7 @@ export default function DiscordGuildComponent() {
                         </div>
                         <Button
                             as="a"
-                            href="/api/integrations/discord/connect?mode=guilds&returnTo=%2Fsetting%3Ftab%3Ddiscord-guilds"
+                            href="/api/integrations/discord/connect?mode=guilds&returnTo=%2Fdiscord"
                             radius="lg"
                             className="bg-[#5865F2] px-6 font-semibold text-white"
                             startContent={<DiscordIcon className="h-5 w-5"/>}>
@@ -334,7 +340,7 @@ export default function DiscordGuildComponent() {
 
     return (
         <div className="w-full space-y-5 pb-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            {!embedded && <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-xl font-bold">Discord 길드 서버 관리</h1>
@@ -344,16 +350,16 @@ export default function DiscordGuildComponent() {
                 </div>
                 <Button
                     as="a"
-                    href="/api/integrations/discord/connect?mode=guilds&returnTo=%2Fsetting%3Ftab%3Ddiscord-guilds"
+                    href="/api/integrations/discord/connect?mode=guilds&returnTo=%2Fdiscord"
                     size="sm"
                     radius="lg"
                     variant="flat"
                     className="font-semibold">
                     서버 권한 새로고침
                 </Button>
-            </div>
+            </div>}
 
-            <Card radius="lg" shadow="none" className="border border-default-200/80 dark:border-white/10">
+            {!embedded && <Card radius="lg" shadow="none" className="border border-default-200/80 dark:border-white/10">
                 <CardBody className="gap-3 p-4 sm:flex-row sm:items-center">
                     <Avatar
                         showFallback
@@ -388,13 +394,20 @@ export default function DiscordGuildComponent() {
                         </Chip>
                     ) : null}
                 </CardBody>
-            </Card>
+            </Card>}
 
             <Tabs
                 aria-label="Discord 서버 관리 기능"
-                defaultSelectedKey="welcome-role"
+                defaultSelectedKey={embedded ? "parties" : "welcome-role"}
                 variant="solid"
-                classNames={{
+                color="primary"
+                classNames={embedded ? {
+                    base: "w-full min-w-0",
+                    tabList: "w-full max-w-full gap-1 overflow-x-auto rounded-xl bg-default-100/70 p-1 dark:bg-white/5",
+                    tab: "h-10 whitespace-nowrap px-3 sm:px-4",
+                    tabContent: "font-semibold group-data-[selected=true]:text-white",
+                    panel: "w-full min-w-0 px-0 pt-4"
+                } : {
                     base: "w-full",
                     tabList: "w-full justify-start gap-1 rounded-xl border border-default-200/80 bg-default-100/70 p-1 dark:border-white/10 dark:bg-white/5",
                     tab: "h-10 w-auto px-4",
@@ -402,6 +415,7 @@ export default function DiscordGuildComponent() {
                     tabContent: "font-semibold group-data-[selected=true]:text-primary",
                     panel: "w-full px-0 pt-4"
                 }}>
+                {embedded && <Tab key="parties" title="파티 목록"><DiscordPartyList guildId={selectedGuildId}/></Tab>}
                 <Tab key="welcome-role" title="입장 메시지 · 역할 지급">
                     <div className="w-full space-y-5">
                         {guilds.length === 0 ? (

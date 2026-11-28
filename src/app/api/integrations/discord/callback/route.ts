@@ -15,7 +15,7 @@ type OAuthCookie = {
     returnTo: string
 }
 
-function redirectToSetting(req: NextRequest, result: string, returnTo = "/setting?tab=discord"): NextResponse {
+function redirectToSetting(req: NextRequest, result: string, returnTo = "/discord"): NextResponse {
     const target = new URL(returnTo, req.url);
     target.searchParams.set("discord", result);
     const response = NextResponse.redirect(target);
@@ -43,7 +43,7 @@ function parseOAuthCookie(value: string | undefined): OAuthCookie | null {
             mode: parsed.mode === "refresh" ? "refresh" : parsed.mode === "guilds" ? "guilds" : "connect",
             returnTo: typeof parsed.returnTo === "string" && parsed.returnTo.startsWith("/") && !parsed.returnTo.startsWith("//")
                 ? parsed.returnTo
-                : "/setting?tab=discord"
+                : "/discord"
         };
     } catch {
         return null;

@@ -14,7 +14,7 @@ export default function DiscordBotInstallNotice({ botUserId }: Props) {
                 </div>
                 <Button
                     as="a"
-                    href={`https://discord.com/oauth2/authorize?client_id=${botUserId}&permissions=420563984&integration_type=0&scope=bot+applications.commands`}
+                    href={`https://discord.com/oauth2/authorize?client_id=${botUserId}&permissions=405883920&integration_type=0&scope=bot+applications.commands`}
                     target="_blank"
                     rel="noreferrer"
                     radius="lg"
