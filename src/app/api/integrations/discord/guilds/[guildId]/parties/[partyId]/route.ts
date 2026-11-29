@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/utiils/firebaseAdmin";
 import { getAuthenticatedMemberSession } from "@/lib/serverSession";
-import { assertDiscordGuildAdministrator, deleteDiscordMessage, isDiscordApiNotFound, sendDiscordMessage } from "@/lib/discordGuild";
+import { assertDiscordGuildMember, canManageDiscordGuild, deleteDiscordMessage, isDiscordApiNotFound, sendDiscordMessage } from "@/lib/discordGuild";
 import { buildDiscordPartyMessage } from "@/lib/discordPartyMessage";
 
 type Context = { params: Promise<{ guildId: string, partyId: string }> };
@@ -14,11 +14,14 @@ export async function POST(req: NextRequest, context: Context) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId, partyId } = await context.params;
-        await assertDiscordGuildAdministrator(req, session, guildId);
+        const guild = await assertDiscordGuildMember(req, session, guildId);
+        const canManageGuild = canManageDiscordGuild(guild);
+        const discordUserId = typeof session.memberData.discord?.userId === "string" ? session.memberData.discord.userId : "";
         const ref = adminDB.collection("discordParties").doc(partyId);
         const snapshot = await ref.get();
         const party = snapshot.data();
         if (!snapshot.exists || party?.guildId !== guildId) return NextResponse.json({ error: "파티를 찾을 수 없습니다." }, { status: 404 });
+        if (!canManageGuild && (!discordUserId || party.ownerId !== discordUserId)) return NextResponse.json({ error: "서버 관리자 또는 파티장만 메시지를 갱신할 수 있습니다." }, { status: 403 });
         if (party.status !== "active" || typeof party.channelId !== "string" || typeof party.messageId !== "string") return NextResponse.json({ error: "갱신할 수 없는 파티입니다." }, { status: 409 });
         const cooldownRef = adminDB.collection("discordPartyMessageRefreshCooldowns").doc(guildId);
         const requestId = crypto.randomUUID();
@@ -33,7 +36,7 @@ export async function POST(req: NextRequest, context: Context) {
             await adminDB.runTransaction(async tx => {
                 const latest = await tx.get(ref);
                 const data = latest.data();
-                if (!latest.exists || data?.guildId !== guildId || data.status !== "active" || data.channelId !== party.channelId || data.messageId !== party.messageId) throw new Error("PARTY_CHANGED");
+                if (!latest.exists || data?.guildId !== guildId || (!canManageGuild && data.ownerId !== discordUserId) || data.status !== "active" || data.channelId !== party.channelId || data.messageId !== party.messageId) throw new Error("PARTY_CHANGED");
                 tx.update(ref, { messageId: message.id });
             });
         } catch (error) {
@@ -76,12 +79,15 @@ export async function DELETE(req: NextRequest, context: Context) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId, partyId } = await context.params;
-        await assertDiscordGuildAdministrator(req, session, guildId);
+        const guild = await assertDiscordGuildMember(req, session, guildId);
+        const canManageGuild = canManageDiscordGuild(guild);
+        const discordUserId = typeof session.memberData.discord?.userId === "string" ? session.memberData.discord.userId : "";
         const ref = adminDB.collection("discordParties").doc(partyId);
         const party = await adminDB.runTransaction(async tx => {
             const snapshot = await tx.get(ref);
             if (!snapshot.exists || snapshot.data()?.guildId !== guildId) throw new Error("PARTY_NOT_FOUND");
             const data = snapshot.data()!;
+            if (!canManageGuild && (!discordUserId || data.ownerId !== discordUserId)) throw new Error("PARTY_FORBIDDEN");
             if (data.status !== "deleting") tx.update(ref, { status: "deleting" });
             return { channelId: data.channelId, messageId: data.messageId };
         });
@@ -93,13 +99,14 @@ export async function DELETE(req: NextRequest, context: Context) {
             const latest = await tx.get(ref);
             if (!latest.exists) return;
             const data = latest.data()!;
-            if (data.guildId !== guildId || data.channelId !== party.channelId || data.messageId !== party.messageId) throw new Error("PARTY_CHANGED");
+            if (data.guildId !== guildId || (!canManageGuild && data.ownerId !== discordUserId) || data.channelId !== party.channelId || data.messageId !== party.messageId) throw new Error("PARTY_CHANGED");
             tx.delete(ref);
         });
         return NextResponse.json({ deleted: true });
     } catch (error) {
         const code = error instanceof Error ? error.message : "";
         if (code === "PARTY_NOT_FOUND") return NextResponse.json({ error: "파티를 찾을 수 없습니다." }, { status: 404 });
+        if (code === "PARTY_FORBIDDEN") return NextResponse.json({ error: "서버 관리자 또는 파티장만 삭제할 수 있습니다." }, { status: 403 });
         if (code === "PARTY_CHANGED") return NextResponse.json({ error: "모집 메시지 위치가 변경되었습니다. 다시 삭제해 주세요." }, { status: 409 });
         if (code === "DISCORD_GUILD_AUTH_REQUIRED" || code === "DISCORD_GUILD_FORBIDDEN" || code === "DISCORD_GUILD_INVALID") return NextResponse.json({ error: "서버 관리 권한이 없습니다." }, { status: 403 });
         console.error("Failed to delete Discord party", { code });

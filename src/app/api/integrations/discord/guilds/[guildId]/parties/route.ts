@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/utiils/firebaseAdmin";
 import { getAuthenticatedMemberSession } from "@/lib/serverSession";
-import { assertDiscordGuildAdministrator, getDiscordGuildMemberName } from "@/lib/discordGuild";
+import { assertDiscordGuildMember, canManageDiscordGuild, getDiscordGuildMemberName } from "@/lib/discordGuild";
 
 type Context = { params: Promise<{ guildId: string }> };
 
@@ -10,7 +10,9 @@ export async function GET(req: NextRequest, context: Context) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId } = await context.params;
-        await assertDiscordGuildAdministrator(req, session, guildId);
+        const guild = await assertDiscordGuildMember(req, session, guildId);
+        const canManageGuild = canManageDiscordGuild(guild);
+        const discordUserId = typeof session.memberData.discord?.userId === "string" ? session.memberData.discord.userId : "";
         const snapshot = await adminDB.collection("discordParties").where("guildId", "==", guildId).get();
         const documents: Array<Record<string, unknown> & { id: string }> = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
         const owners = [...new Set(documents.map(party => String(party.ownerId ?? "")).filter(Boolean))];
@@ -23,6 +25,7 @@ export async function GET(req: NextRequest, context: Context) {
             maxParticipants: typeof party.maxParticipants === "number" ? party.maxParticipants : 0,
             participants: Array.isArray(party.participants) ? party.participants : [],
             ownerDisplay: ownerNames.get(String(party.ownerId ?? "")) ?? `${party.ownerTag ?? "알 수 없음"} (@${party.ownerId ?? "알 수 없음"})`,
+            canManage: canManageGuild || (!!discordUserId && party.ownerId === discordUserId),
             status: party.status === "deleting" ? "deleting" : "active",
             createdAt: typeof party.createdAt === "number" ? party.createdAt : 0
         })).sort((a, b) => b.createdAt - a.createdAt);

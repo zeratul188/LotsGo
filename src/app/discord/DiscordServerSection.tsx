@@ -1,16 +1,45 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Avatar, Card, CardBody, Chip, Select, SelectItem } from "@heroui/react";
+import { Avatar, Card, CardBody, Chip, Select, SelectItem, Tab, Tabs } from "@heroui/react";
 import type { DiscordConnectionStatus } from "@/app/setting/model/discordTypes";
 import DiscordBotInstallNotice from "@/app/setting/ui/DiscordBotInstallNotice";
 import DiscordIcon from "@/Icons/DiscordIcon";
 import DiscordGuildComponent from "@/app/setting/ui/DiscordGuildForm";
+import DiscordPartyList from "./DiscordPartyList";
+import DiscordMemberList from "./DiscordMemberList";
 
 type Guild = { id: string; name: string; icon: string | null; owner: boolean; botInstalled: boolean; canManage: boolean };
 
 function GuildAvatar({ guild }: { guild: Guild }) {
     return <Avatar size="sm" showFallback name={guild.name} src={guild.icon ? `https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png?size=128` : undefined} className="shrink-0"/>;
+}
+
+function roleLabel(guild: Guild) {
+    return guild.owner ? "소유자" : guild.canManage ? "관리자" : "이용자";
+}
+
+function roleColor(guild: Guild) {
+    return guild.owner ? "text-orange-600 dark:text-orange-400" : guild.canManage ? "text-primary" : "text-default-500";
+}
+
+function ReadOnlyGuildTabs({ guildId, botInstalled, botUserId }: { guildId: string, botInstalled: boolean, botUserId: string }) {
+    return <Tabs aria-label="Discord 서버 관리 기능" defaultSelectedKey="members" variant="solid" color="primary" classNames={{
+        base: "w-full min-w-0",
+        tabList: "w-full max-w-full gap-1 overflow-x-auto rounded-xl bg-default-100/70 p-1 dark:bg-white/5",
+        tab: "h-10 whitespace-nowrap px-3 sm:px-4",
+        tabContent: "font-semibold group-data-[selected=true]:text-white",
+        panel: "w-full min-w-0 px-0 pt-4"
+    }}>
+        <Tab key="members" title="이용자 현황"><DiscordMemberList guildId={guildId} botInstalled={botInstalled} botUserId={botUserId}/></Tab>
+        <Tab key="parties" title="파티 목록">
+            {!botInstalled && <p className="mb-4 text-sm text-default-500">로츠고봇이 설치되지 않았습니다. 서버 관리자에게 설치를 요청해 주세요.</p>}
+            <DiscordPartyList guildId={guildId}/>
+        </Tab>
+        <Tab key="welcome-role" title="입장 메시지 · 역할 지급" isDisabled/>
+        <Tab key="nickname" title="닉네임 변경" isDisabled/>
+        <Tab key="voice" title="음성 채널 생성" isDisabled/>
+    </Tabs>;
 }
 
 export default function DiscordServerSection() {
@@ -54,15 +83,15 @@ export default function DiscordServerSection() {
         <CardBody className="gap-4 p-4 sm:p-5">
             {loading ? <p className="py-8 text-center text-sm text-default-500">서버 정보를 불러오는 중입니다.</p>
                 : error ? <p className="py-8 text-center text-sm text-danger">{error}</p>
-                : !connection?.linked ? <div className="flex min-h-36 flex-col items-center justify-center gap-2 text-center"><DiscordIcon className="h-8 w-8 text-default-400"/><p className="font-semibold">Discord 계정이 연동되지 않았습니다.</p><p className="text-sm text-default-500">서버를 관리하려면 먼저 Discord 계정을 연동해 주세요.</p></div>
+                : !connection?.linked ? <div className="flex min-h-36 flex-col items-center justify-center gap-2 text-center"><DiscordIcon className="h-8 w-8 text-default-400"/><p className="font-semibold">Discord 계정이 연동되지 않았습니다.</p><p className="text-sm text-default-500">서버 목록을 보려면 먼저 Discord 계정을 연동해 주세요.</p></div>
                 : !connection.guildsAuthorized ? <div className="flex min-h-36 flex-col items-center justify-center gap-2 text-center"><p className="font-semibold">서버 목록 권한이 필요합니다.</p><p className="text-sm text-default-500">위의 권한 업데이트 버튼으로 승인해 주세요.</p></div>
                 : <>
                     <div className="grid gap-3 sm:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-                        <Select label="서버 선택" placeholder="관리할 서버를 선택하세요" selectedKeys={selectedId ? new Set([selectedId]) : new Set([])} onSelectionChange={keys => setSelectedId(String(Array.from(keys)[0] ?? ""))} className="w-full" renderValue={() => selected ? <span className="flex items-center gap-2"><GuildAvatar guild={selected}/><span className="truncate">{selected.name}</span></span> : null}>
-                            {guilds.map(guild => <SelectItem key={guild.id} textValue={guild.name} isDisabled={!guild.canManage}><span className="flex items-center gap-2"><GuildAvatar guild={guild}/><span className="min-w-0 flex-1 truncate">{guild.name}</span><span className="text-xs text-default-500">{!guild.canManage ? "관리 권한 없음" : !guild.botInstalled ? "봇 설치 필요" : guild.owner ? "소유자" : "관리자"}</span></span></SelectItem>)}
+                        <Select label="서버 선택" placeholder="서버를 선택하세요" selectedKeys={selectedId ? new Set([selectedId]) : new Set([])} onSelectionChange={keys => setSelectedId(String(Array.from(keys)[0] ?? ""))} className="w-full" renderValue={() => selected ? <span className="flex items-center gap-2"><GuildAvatar guild={selected}/><span className="truncate">{selected.name}</span></span> : null}>
+                            {guilds.map(guild => <SelectItem key={guild.id} textValue={guild.name}><span className="flex items-center gap-2"><GuildAvatar guild={guild}/><span className="min-w-0 flex-1 truncate">{guild.name}</span><span className={`text-xs ${roleColor(guild)}`}>{roleLabel(guild)}</span>{!guild.botInstalled && <span className="text-xs text-success-600 dark:text-success-400">봇 설치 필요</span>}</span></SelectItem>)}
                         </Select>
                         <div className="flex min-h-14 items-center justify-between gap-2 rounded-xl border border-default-200 bg-default-50/60 px-3 dark:border-white/10 dark:bg-white/[0.03]">
-                            {selected ? <><div className="min-w-0"><p className="text-sm font-semibold">{selected.owner ? "서버 소유자" : "서버 관리자"}</p><p className="truncate text-xs text-default-500">서버 ID: {selected.id}</p></div><Chip size="sm" variant="flat" color={selected.botInstalled ? "success" : "warning"}>{selected.botInstalled ? "봇 설치됨" : "봇 설치 필요"}</Chip></> : <p className="text-sm text-default-500">서버를 선택하면 권한과 봇 상태가 표시됩니다.</p>}
+                            {selected ? <><div className="min-w-0"><p className={`text-sm font-semibold ${roleColor(selected)}`}>{roleLabel(selected)}</p><p className="truncate text-xs text-default-500">서버 ID: {selected.id}</p></div><Chip size="sm" variant="flat" color="success">{selected.botInstalled ? "봇 설치됨" : "봇 설치 필요"}</Chip></> : <p className="text-sm text-default-500">서버를 선택하면 권한과 봇 상태가 표시됩니다.</p>}
                         </div>
                     </div>
                     {guilds.length === 0 && <p className="text-sm text-default-500">가입한 Discord 서버가 없습니다.</p>}
@@ -70,7 +99,8 @@ export default function DiscordServerSection() {
         </CardBody>
     </Card>
     {!loading && connection?.linked && connection.guildsAuthorized && !error && <Card radius="lg" shadow="none" className="mt-4 border border-default-200/80 dark:border-white/10"><CardBody className="p-4 sm:p-5">
-        {!selected ? <p className="flex min-h-40 items-center justify-center text-center text-sm text-default-500">관리할 서버를 선택해 주세요.</p>
+        {!selected ? <p className="flex min-h-40 items-center justify-center text-center text-sm text-default-500">서버를 선택해 주세요.</p>
+            : !selected.canManage ? <ReadOnlyGuildTabs guildId={selected.id} botInstalled={selected.botInstalled} botUserId={botUserId}/>
             : !selected.botInstalled ? <DiscordBotInstallNotice botUserId={botUserId}/>
             : <DiscordGuildComponent embeddedGuildId={selected.id}/>}
     </CardBody></Card>}

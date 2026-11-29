@@ -28,6 +28,7 @@ import DiscordNicknameForm from "./DiscordNicknameForm";
 import DiscordVoiceForm from "./DiscordVoiceForm";
 import DiscordBotInstallNotice from "./DiscordBotInstallNotice";
 import DiscordPartyList from "@/app/discord/DiscordPartyList";
+import DiscordMemberList from "@/app/discord/DiscordMemberList";
 
 const defaultForm: DiscordWelcomeForm = {
     channelId: "",
@@ -398,7 +399,7 @@ export default function DiscordGuildComponent({ embeddedGuildId }: { embeddedGui
 
             <Tabs
                 aria-label="Discord 서버 관리 기능"
-                defaultSelectedKey={embedded ? "parties" : "welcome-role"}
+                defaultSelectedKey={embedded ? "members" : "welcome-role"}
                 variant="solid"
                 color="primary"
                 classNames={embedded ? {
@@ -415,6 +416,7 @@ export default function DiscordGuildComponent({ embeddedGuildId }: { embeddedGui
                     tabContent: "font-semibold group-data-[selected=true]:text-primary",
                     panel: "w-full px-0 pt-4"
                 }}>
+                {embedded && <Tab key="members" title="이용자 현황"><DiscordMemberList guildId={selectedGuildId} botInstalled={selectedGuild?.botInstalled ?? false}/></Tab>}
                 {embedded && <Tab key="parties" title="파티 목록"><DiscordPartyList guildId={selectedGuildId}/></Tab>}
                 <Tab key="welcome-role" title="입장 메시지 · 역할 지급">
                     <div className="w-full space-y-5">

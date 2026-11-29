@@ -8,7 +8,7 @@ import DeleteIcon from "@/app/icons/DeleteIcon";
 import PersonIcon from "@/Icons/PersonIcon";
 
 type Participant = { discordUserId: string; characterName: string; characterClassName: string; itemAvgLevel: string; combatPower: string; role: "dealer" | "support" };
-type Party = { id: string; title: string; bossNames: string[]; dateText: string; ownerDisplay: string; maxParticipants: number; participants: Participant[]; status: "active" | "deleting" };
+type Party = { id: string; title: string; bossNames: string[]; dateText: string; ownerDisplay: string; canManage: boolean; maxParticipants: number; participants: Participant[]; status: "active" | "deleting" };
 
 export default function DiscordPartyList({ guildId }: { guildId: string }) {
     const [parties, setParties] = useState<Party[]>([]);
@@ -82,6 +82,7 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
     };
 
     const remove = async (party: Party) => {
+        if (!party.canManage) return;
         if (!window.confirm(`「${party.title}」 파티와 Discord 모집 메시지를 삭제할까요?`)) return;
         setDeletingId(party.id);
         try {
@@ -96,6 +97,7 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
     };
 
     const updateMessage = async (party: Party) => {
+        if (!party.canManage) return;
         const nextAllowed = Number(localStorage.getItem(messageCooldownKey)) || 0;
         if (updatingId || Date.now() < nextAllowed) return;
         setUpdatingId(party.id);
@@ -135,7 +137,18 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
                 <div className="min-w-0 text-sm text-default-600 dark:text-default-400"><span className="text-xs text-default-400 lg:hidden">레이드</span>{party.bossNames.length ? party.bossNames.map((name, index) => <p key={`${name}-${index}`} className="break-words">{name}</p>) : <p>레이드 정보 없음</p>}</div>
                 <p className="min-w-0 break-words text-sm"><span className="mr-2 text-xs text-default-400 lg:hidden">일정</span>{party.dateText}</p>
                 <div className="min-w-0 break-words text-left text-sm"><span className="text-xs text-default-400 lg:hidden">파티장</span><p>{party.ownerDisplay.replace(/ \(@[^)]+\)$/, "")}</p><p className="text-xs text-default-500">{party.ownerDisplay.match(/\(@([^)]+)\)$/)?.[1] ? `@${party.ownerDisplay.match(/\(@([^)]+)\)$/)?.[1]}` : ""}</p></div>
-                <div className="flex items-center justify-between gap-3 lg:contents"><div className="flex w-fit min-w-0 flex-col items-start gap-0.5"><div className="grid grid-cols-4 gap-0.5" aria-label={`참여 인원 ${party.participants.length}명, 정원 ${party.maxParticipants}명`}>{Array.from({ length: party.maxParticipants }, (_, index) => <PersonIcon key={index} className={`h-5 w-3 fill-current ${index < party.participants.length ? "text-green-600 dark:text-green-400" : "text-gray-400 dark:text-gray-500"}`}/>)}</div><span className="w-full text-center text-xs text-default-500">{party.participants.length}/{party.maxParticipants}</span></div><div className="flex items-center gap-1"><Button isIconOnly size="sm" radius="full" color="primary" variant="flat" aria-label={`${party.title} 메시지 갱신`} title={messageCooldownUntil > now ? `${Math.ceil((messageCooldownUntil - now) / 1000)}초 후 갱신 가능` : "메시지 갱신"} isLoading={updatingId === party.id} isDisabled={party.status === "deleting" || !!deletingId || !!updatingId || messageCooldownUntil > now} onPress={() => void updateMessage(party)}><svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"/><path d="M8 10h7M8 13h5"/></svg></Button><Button isIconOnly size="sm" radius="full" color="danger" variant="flat" aria-label={`${party.title} 삭제`} isLoading={deletingId === party.id} isDisabled={!!updatingId} onPress={() => void remove(party)}><DeleteIcon/></Button></div></div>
+                <div className="flex items-center justify-between gap-3 lg:contents">
+                    <div className="flex w-fit min-w-0 flex-col items-start gap-0.5">
+                        <div className="grid grid-cols-4 gap-0.5" aria-label={`참여 인원 ${party.participants.length}명, 정원 ${party.maxParticipants}명`}>
+                            {Array.from({ length: party.maxParticipants }, (_, index) => <PersonIcon key={index} className={`h-5 w-3 fill-current ${index < party.participants.length ? "text-green-600 dark:text-green-400" : "text-gray-400 dark:text-gray-500"}`}/>)}
+                        </div>
+                        <span className="w-full text-center text-xs text-default-500">{party.participants.length}/{party.maxParticipants}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                        <Button isIconOnly size="sm" radius="full" color="primary" variant="flat" aria-label={`${party.title} 메시지 갱신`} title={!party.canManage ? "서버 관리자 또는 파티장만 갱신할 수 있습니다." : messageCooldownUntil > now ? `${Math.ceil((messageCooldownUntil - now) / 1000)}초 후 갱신 가능` : "메시지 갱신"} isLoading={updatingId === party.id} isDisabled={!party.canManage || party.status === "deleting" || !!deletingId || !!updatingId || messageCooldownUntil > now} onPress={() => void updateMessage(party)}><svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"/><path d="M8 10h7M8 13h5"/></svg></Button>
+                        <Button isIconOnly size="sm" radius="full" color="danger" variant="flat" aria-label={`${party.title} 삭제`} title={!party.canManage ? "서버 관리자 또는 파티장만 삭제할 수 있습니다." : "파티 삭제"} isLoading={deletingId === party.id} isDisabled={!party.canManage || !!updatingId} onPress={() => void remove(party)}><DeleteIcon/></Button>
+                    </div>
+                </div>
             </div>
             <div className="grid gap-2 border-t border-default-200 bg-default-50/70 p-3 text-default-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-default-400 sm:grid-cols-2 xl:grid-cols-4">
                 {party.participants.length ? party.participants.map(member => <div key={member.discordUserId} className="min-w-0 rounded-xl border border-default-200 bg-white px-3 py-2.5 shadow-sm dark:border-white/10 dark:bg-[#1e1e1e]"><div className="flex items-center gap-1.5">{member.role === "support" ? <SupportorIcon size={16}/> : <AttackIcon size={15} color="currentColor" className="shrink-0 text-rose-600"/>}<strong className="truncate text-sm text-foreground">{member.characterName}</strong></div><p className="mt-1 break-words text-xs">{member.characterClassName} · Lv.{member.itemAvgLevel} · <span className={member.role === "support" ? "font-semibold text-emerald-600 dark:text-emerald-400" : "font-semibold text-rose-600 dark:text-rose-400"}>{member.combatPower}</span></p></div>) : <p className="px-2 py-1 text-xs">참여한 캐릭터가 없습니다.</p>}
