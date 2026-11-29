@@ -1,7 +1,7 @@
 import { Key, useEffect, useMemo, useState } from "react";
 import { Boss } from "@/app/api/checklist/boss/route";
-import { DragableParty, Raid, TeamCharacter, TeamMember } from "../model/types";
-import { deleteParty, filterPartys, getBossById, getBossDataById, getEffectsByPartyMembers, getInvolvedNickname, getTeamCharactersList, handleAddParty, handleChangeManager, handleChangePosition, handleEditParty, InvolvedCharacter, isDisableEditParty, isExistPartyMember, isInvolvedPosition, isManagerOfParty, isSelectedDifficulty, moveOrSwapPartys, onSelectionChangeContent, onSelectionChangeStages, toCheckData, toStringByRaidDate } from "../lib/raidsFeat";
+import { DragableParty, Raid, TeamCharacter, TeamMember, PartyContent, getPartyContents } from "../model/types";
+import { deleteParty, filterPartys, getBossById, getBossDataById, getEffectsByPartyMembers, getInvolvedNickname, getTeamCharactersList, handleAddParty, handleChangeManager, handleChangePosition, handleEditParty, InvolvedCharacter, isDisableEditParty, isExistPartyMember, isInvolvedPosition, isManagerOfParty, isSelectedDifficulty, moveOrSwapPartys, toCheckData, toStringByRaidDate } from "../lib/raidsFeat";
 import { 
     addToast, 
     Button, 
@@ -9,18 +9,18 @@ import {
     Checkbox, 
     Chip, 
     cn, 
-    DatePicker, 
+    DatePicker, Divider,
     Dropdown, DropdownItem, DropdownMenu, DropdownTrigger, 
     Input, 
     Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, 
     Select, Selection, SelectItem, 
     Tab, Tabs, 
-    Tooltip 
+    Tooltip, Popover, PopoverTrigger, PopoverContent
 } from "@heroui/react";
 import { SetStateFn, useMobileQuery } from "@/utiils/utils";
 import { DateValue, getLocalTimeZone, now, parseAbsolute } from "@internationalized/date";
 import CalendarIcon from "@/Icons/CalendarIcon";
-import { getBossesById, getDifficultyByStage, getTextColorByDifficulty, getWeekContents, getWeekStages } from "@/app/checklist/lib/checklistFeat";
+import { getDifficultyByStage, getTextColorByDifficulty, getWeekContents, getWeekStages } from "@/app/checklist/lib/checklistFeat";
 import { ControlStage } from "@/app/checklist/model/types";
 import { RaidMember } from "@/app/api/raids/members/route";
 import { SettingIcon } from "@/app/icons/SettingIcon";
@@ -28,6 +28,7 @@ import clsx from "clsx";
 import data from "@/data/characters/data.json";
 import { useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/app/store/store";
+import { updatePartys } from "@/app/store/partySlice";
 import { getCharacterInfoById, getMaxLengthByContent, handleCancelInvolvedParty, handleJoinRaid, handleRefreshPartys, JoinRaidPayload } from "../lib/raidListFeat";
 import LeaderIcon from "@/Icons/LeaderIcon";
 import { ListTurnBackIcon } from "@/Icons/ListTurnBackIcon";
@@ -100,6 +101,8 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
     const [isOpenAdd, setOpenAdd] = useState(false);
     const [isOpenInvolved, setOpenInvolved] = useState(false);
     const [partyId, setPartyId] = useState<string | null>(null);
+    const [kickPartyId, setKickPartyId] = useState<string | null>(null);
+    const [kickBusy, setKickBusy] = useState(false);
     const [partyPosition, setPartyPosition] = useState(-1);
     const [partyNumber, setPartyNumber] = useState(-1);
     const [isLoadingRefresh, setLoadingRefresh] = useState(false);
@@ -111,6 +114,7 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
     const [isOpenDelete, setOpenDelete] = useState(false);
 
     const selectedParty = useSelector((state: RootState) => state.party.selectedRaid);
+    const kickCandidates = selectedParty?.party.find(item => item.id === kickPartyId)?.teams.filter(member => !member.isManager) ?? [];
     const userId = useSelector((state: RootState) => state.party.userId);
     const filteredParties = useMemo(() => {
         const keyword = searchValue.trim().toLowerCase();
@@ -309,7 +313,26 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
                                         </DropdownMenu>
                                     </Dropdown>
                                 </div>
-                                <p className="mt-2 text-sm text-default-500">{getBossById(bosses, party.content)?.name}</p>
+                                {getPartyContents(party).length === 1 ? <p className="mt-2 text-sm text-default-500">{getBossById(bosses, party.content)?.name}</p> : (
+                                    <Popover placement="bottom">
+                                        <PopoverTrigger>
+                                            <Button fullWidth size="sm" variant="light" className="mt-2 h-auto min-h-6 justify-start px-0 text-left text-default-500">
+                                                {getBossById(bosses, getPartyContents(party)[0].content)?.name} 외 {getPartyContents(party).length - 1}개
+                                            </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-64 max-w-[calc(100vw-2rem)] p-4">
+                                            <div className="w-full space-y-3">
+                                                {getPartyContents(party).map((item, itemIndex) => <div key={item.content} className="w-full">
+                                                    {itemIndex > 0 && <Divider className="mb-3"/>}
+                                                    <p className="text-sm font-bold text-foreground">{getBossById(bosses, item.content)?.name}</p>
+                                                    <div className="mt-2 flex flex-wrap gap-2">
+                                                        {item.stages.filter(stage => stage.difficulty !== "선택안함").map(stage => <Chip key={`${stage.stage}-${stage.difficulty}`} color={getTextColorByDifficulty(stage.difficulty)} radius="lg" variant="flat" size="sm" className="font-semibold">{stage.difficulty} {stage.stage}관</Chip>)}
+                                                    </div>
+                                                </div>)}
+                                            </div>
+                                        </PopoverContent>
+                                    </Popover>
+                                )}
                                 <div className="mt-3 flex flex-wrap gap-2">
                                     {party.stages.map((stage, index) => {
                                         if (stage.difficulty === '선택안함') return null;
@@ -338,7 +361,7 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
                                     cursor: "bg-white shadow-sm dark:bg-white/10",
                                     tabContent: "font-semibold group-data-[selected=true]:text-primary"
                                 }}>
-                                {Array.from({ length: Math.ceil(getMaxLengthByContent(bosses, party.content)/4) }, (_, i) => i + 1).map((index) => (
+                                {Array.from({ length: Math.ceil(getMaxLengthByContent(bosses, getPartyContents(party).map(item => item.content))/4) }, (_, i) => i + 1).map((index) => (
                                     <Tab key={index} title={`${index}파티`}>
                                         <div className="w-full flex flex-col gap-2">
                                             {[1, 2, 3, 4].map((position) => {
@@ -375,7 +398,7 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
                                                                 </div>
                                                                 <div className="flex gap-1">
                                                                     <p className="fadedtext text-[9pt] grow">{getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).job} · Lv.{getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).level} · {getCharacterInfoById(members, teamCharacter.userId, teamCharacter.nickname).server}</p>
-                                                                    <p className="fadedtext text-[9pt]">{teamCharacter.userId}</p>
+                                                                    <p className="fadedtext flex items-center gap-1 text-[9pt]">{teamCharacter.userId}</p>
                                                                 </div>
                                                             </div>
                                                         </div>
@@ -424,7 +447,7 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
                             </Tabs>
                             <div className="flex w-full items-center gap-3 rounded-xl bg-default-50 px-3 py-2 dark:bg-white/[0.03]">
                                 <div className="grow flex flex-wrap gap-0.5">
-                                    {Array.from({ length: Math.ceil(getMaxLengthByContent(bosses, party.content)/4) }).map((_, partyIndex) => (
+                                    {Array.from({ length: Math.ceil(getMaxLengthByContent(bosses, getPartyContents(party).map(item => item.content))/4) }).map((_, partyIndex) => (
                                         <div key={partyIndex} className="flex gap-0.5">
                                             {Array.from({ length: 4 }).map((_, position) => (
                                                 <Tooltip 
@@ -441,10 +464,11 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
                                         </div>
                                     ))}
                                 </div>
-                                <p className="text-sm font-bold text-foreground">{party.teams.length}<span className="font-normal text-default-400">/{getMaxLengthByContent(bosses, party.content)}</span></p>
+                                <p className="text-sm font-bold text-foreground">{party.teams.length}<span className="font-normal text-default-400">/{getMaxLengthByContent(bosses, getPartyContents(party).map(item => item.content))}</span></p>
                             </div>
                         </CardBody>
                         <CardFooter className="px-4 pb-4 pt-0">
+                            {isManagerOfParty(userId, party) && <Button color="warning" variant="flat" className="mr-2" onPress={() => setKickPartyId(party.id)}>관리</Button>}
                             <Button
                                 fullWidth
                                 color='danger'
@@ -459,6 +483,7 @@ export function PartyRaidsComponent({dispatch, members, bosses}: PartyRaidsCompo
                     </Card>
                 ))}
             </div>
+            <Modal isOpen={!!kickPartyId} onOpenChange={open => { if (!open) setKickPartyId(null); }} classNames={raidModalClassNames}><ModalContent>{onClose => <><ModalHeader>참가자 관리</ModalHeader><ModalBody>{kickCandidates.length === 0 ? <p className="rounded-xl border border-default-200 bg-default-50/60 p-5 text-center text-sm text-default-500 dark:border-white/10 dark:bg-white/[0.03]">추방할 인원이 없습니다.</p> : kickCandidates.map(member => <div key={member.userId} className="flex items-center justify-between rounded-xl border border-default-200 p-3 dark:border-white/10"><div><p className="font-semibold">{member.nickname}</p><p className="text-xs text-default-500">{member.userId}</p></div><Button size="sm" color="danger" variant="flat" isLoading={kickBusy} onPress={async () => { setKickBusy(true); try { const response = await fetch("/api/raids/kick", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ raidId: selectedParty?.id, partyId: kickPartyId, userId: member.userId }) }); const result = await response.json(); if (!response.ok) throw new Error(result.error); dispatch(updatePartys({ id: selectedParty!.id, partys: result.partys })); addToast({ title: "참여 취소", color: "success" }); } catch (error) { addToast({ title: "처리 오류", description: error instanceof Error ? error.message : "다시 시도해 주세요.", color: "danger" }); } finally { setKickBusy(false); } }}>추방</Button></div>)}</ModalBody><ModalFooter><Button onPress={onClose}>닫기</Button></ModalFooter></>}</ModalContent></Modal>
             <div className={clsx(
                 `w-full h-[500px] flex items-center justify-center flex-col gap-3 text-center`,
                 filteredParties.length === 0 ? '' : 'hidden'
@@ -610,12 +635,10 @@ function InvolvedModal({ dispatch, partyId, members, userId, bosses, selectedPar
     );
     const characters = useMemo(
         () => {
-            const findBoss = getBossDataById(bosses, party?.content ?? 'null');
-            const maxLevel = party && findBoss
-                ? party.stages.reduce((max, s) => {
-                    const level = findBoss.difficulty.find(d => d.stage === s.stage && d.difficulty === s.difficulty)?.level;
-                    return level !== undefined ? Math.max(max, level) : max;
-                }, 0) : 0;
+            const maxLevel = party ? getPartyContents(party).reduce((max, item) => {
+                const boss = getBossDataById(bosses, item.content);
+                return item.stages.reduce((stageMax, stage) => Math.max(stageMax, boss?.difficulty.find(d => d.stage === stage.stage && d.difficulty === stage.difficulty)?.level ?? 0), max);
+            }, 0) : 0;
             const findMember = members.find(m => m.id === userId);
             if (findMember) {
                 switch(tab) {
@@ -636,7 +659,7 @@ function InvolvedModal({ dispatch, partyId, members, userId, bosses, selectedPar
     useEffect(() => {
         if (!party) return;
         setHaveManager(party.teams.some(t => t.isManager));
-        setMaxLength(getMaxLengthByContent(bosses, party?.content ?? 'null'));
+        setMaxLength(getMaxLengthByContent(bosses, party ? getPartyContents(party).map(item => item.content) : []));
     }, [party]);
 
     if (!selectedParty || !partyId || !userId || !party) {
@@ -809,30 +832,52 @@ type AddPartyModalProps = {
     setOpenAdd: SetStateFn<boolean>,
     bosses: Boss[]
 }
+function RaidContentsEditor({ bosses, contents, onChange }: { bosses: Boss[], contents: PartyContent[], onChange: (contents: PartyContent[]) => void }) {
+    const [selectedIndex, setSelectedIndex] = useState(0);
+    const index = Math.min(selectedIndex, contents.length - 1);
+    const item = contents[index];
+    const selectContent = (contentId: string) => {
+        onChange(contents.map((entry, entryIndex) => entryIndex === index ? {
+            content: contentId,
+            stages: getWeekStages(bosses, contentId).map(stage => ({ stage, difficulty: "선택안함" }))
+        } : entry));
+    };
+    const selectDifficulty = (stageIndex: number, difficulty: string) => {
+        if (stageIndex > 0 && item.stages[stageIndex - 1]?.difficulty === "선택안함") return;
+        const stages = item.stages.map((stage, currentIndex) => ({
+            ...stage,
+            difficulty: currentIndex === stageIndex ? difficulty : difficulty === "선택안함" && currentIndex > stageIndex ? "선택안함" : stage.difficulty
+        }));
+        onChange(contents.map((entry, entryIndex) => entryIndex === index ? { ...entry, stages } : entry));
+    };
+    return <div className="space-y-3">
+        <Button fullWidth radius="lg" color="primary" variant="flat" isDisabled={contents.length >= 5} onPress={() => { onChange([...contents, { content: "", stages: [] }]); setSelectedIndex(contents.length); }}>레이드 추가 ({contents.length}/5)</Button>
+        <Tabs fullWidth aria-label="레이드 콘텐츠 목록" selectedKey={String(index)} onSelectionChange={key => setSelectedIndex(Number(key))} classNames={{ base: "w-full", tabList: "w-full overflow-hidden bg-default-100 p-1 dark:bg-white/[0.06]", tab: "min-w-0 flex-1", tabContent: "font-semibold" }}>
+            {contents.map((entry, entryIndex) => {
+                const needsInput = !entry.content || isSelectedDifficulty(entry.stages);
+                return <Tab key={String(entryIndex)} title={<span className={needsInput ? "text-danger" : ""}>{entryIndex + 1}</span>}/>;
+            })}
+        </Tabs>
+        <div className="space-y-3 rounded-xl border border-default-200 bg-default-50/60 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+            <Select isRequired label="콘텐츠" placeholder="콘텐츠 선택" radius="lg" variant="bordered" selectedKeys={item.content ? new Set([item.content]) : new Set([])} renderValue={() => getBossById(bosses, item.content)?.name ?? "콘텐츠 선택"} onSelectionChange={keys => selectContent(String(Array.from(keys)[0] ?? ""))} classNames={modalSelectClassNames}>
+                {getWeekContents(bosses, [], -1).map(boss => <SelectItem key={boss.key} textValue={boss.name} isDisabled={contents.some((entry, entryIndex) => entryIndex !== index && entry.content === String(boss.key))}>{boss.name}</SelectItem>)}
+            </Select>
+            {item.stages.map((stage, stageIndex) => <div key={stage.stage} className="rounded-xl border border-default-200 bg-white p-3 dark:border-white/10 dark:bg-[#171717]">
+                <h3 className="mb-2 text-sm font-bold">{stage.stage}관문 난이도</h3>
+                <Tabs fullWidth radius="lg" color="primary" selectedKey={stage.difficulty} onSelectionChange={key => selectDifficulty(stageIndex, String(key))} classNames={{ tabList: "bg-default-100 p-1 dark:bg-white/[0.06]", tabContent: "font-semibold" }}>
+                    {getDifficultyByStage(bosses, item.content, stage.stage).map(diff => <Tab key={diff} title={diff}/>)}
+                </Tabs>
+            </div>)}
+        </div>
+        <Button fullWidth radius="lg" color="danger" variant="flat" isDisabled={contents.length === 1} onPress={() => { onChange(contents.filter((_, entryIndex) => entryIndex !== index)); setSelectedIndex(Math.max(0, index - 1)); }}>레이드 삭제</Button>
+    </div>;
+}
+
 function AddPartyModal({ dispatch, selectedParty, userId, isOpenAdd, setOpenAdd, bosses }: AddPartyModalProps) {
     const [name, setName] = useState('');
     const [selectDate, setSelectDate] = useState<DateValue | null>(now(getLocalTimeZone()));
-    const [content, setContent] = useState<Selection>(new Set([]));
-    const [stages, setStages] = useState<ControlStage[]>([]);
+    const [contents, setContents] = useState<PartyContent[]>([{ content: "", stages: [] }]);
     const [isLoadingAdd, setLoadingAdd] = useState(false);
-    
-    useEffect(() => {
-        if (!Array.from(content)[0]) setStages([]);
-        else {
-            const findBoss = getBossesById(bosses, Array.from(content)[0].toString());
-            const newStages: ControlStage[] = [];
-            if (findBoss) {
-                for (const st of getWeekStages(bosses, Array.from(content)[0].toString())) {
-                    const newStage: ControlStage = {
-                        stage: st,
-                        difficulty: '선택안함'
-                    }
-                    newStages.push(newStage);
-                }
-                setStages(newStages);
-            }
-        }
-    }, [content]);
 
     return (
         <Modal 
@@ -845,8 +890,7 @@ function AddPartyModal({ dispatch, selectedParty, userId, isOpenAdd, setOpenAdd,
             onClose={() => {
                 setName('');
                 setSelectDate(now(getLocalTimeZone()));
-                setContent(new Set([]));
-                setStages([]);
+                setContents([{ content: "", stages: [] }]);
             }}>
             <ModalContent>
                 {(onClose) => (
@@ -877,52 +921,7 @@ function AddPartyModal({ dispatch, selectedParty, userId, isOpenAdd, setOpenAdd,
                                     startContent={<CalendarIcon/>}
                                     onChange={setSelectDate}
                                     classNames={modalFieldClassNames}/>
-                                <Select
-                                    isRequired
-                                    label="콘텐츠"
-                                    placeholder="콘텐츠 선택"
-                                    radius="lg"
-                                    variant="bordered"
-                                    selectedKeys={content}
-                                    onSelectionChange={setContent}
-                                    classNames={modalSelectClassNames}>
-                                    {getWeekContents(bosses, [], -1).map((boss) => (
-                                        <SelectItem key={boss.key}>{boss.name}</SelectItem>
-                                    ))}
-                                </Select>
-                                {Array.from(content)[0] ? getWeekStages(bosses, Array.from(content)[0].toString()).map((level, idx) => (
-                                    <div key={idx} className="rounded-xl border border-default-200 bg-default-50/60 p-3 dark:border-white/10 dark:bg-white/[0.03]">
-                                        <h3 className="mb-2 text-sm font-bold">{level}관문 난이도</h3>
-                                        <Tabs 
-                                            fullWidth 
-                                            radius="lg"
-                                            color="primary"
-                                            classNames={{ tabList: "bg-default-100 p-1 dark:bg-white/[0.06]", tabContent: "font-semibold" }}
-                                            selectedKey={stages.length > idx ? stages[idx].difficulty : '선택안함'}
-                                            onSelectionChange={(key) => {
-                                                const diff = key.toString();
-                                                if (stages.length > idx) {
-                                                    const cloneStages = structuredClone(stages);
-                                                    if (idx > 0) {
-                                                        if (cloneStages[idx-1].difficulty === '선택안함') {
-                                                            return;
-                                                        }
-                                                    }
-                                                    cloneStages[idx].difficulty = diff;
-                                                    if (diff === '선택안함') {
-                                                        for (let i = idx; i < cloneStages.length; i++) {
-                                                            cloneStages[i].difficulty = '선택안함';
-                                                        }
-                                                    }
-                                                    setStages(cloneStages);
-                                                }
-                                            }}>
-                                            {getDifficultyByStage(bosses, Array.from(content)[0].toString(), level).map((diff) => (
-                                                <Tab key={diff} title={diff}/>
-                                            ))}
-                                        </Tabs>
-                                    </div>
-                                )) : null}
+                                <RaidContentsEditor bosses={bosses} contents={contents} onChange={setContents}/>
                             </div>
                         </ModalBody>
                         <ModalFooter>
@@ -932,8 +931,8 @@ function AddPartyModal({ dispatch, selectedParty, userId, isOpenAdd, setOpenAdd,
                                 color="primary"
                                 className="min-w-32 font-semibold"
                                 isLoading={isLoadingAdd}
-                                isDisabled={name.trim() === '' || !Array.from(content)[0] || stages.length === 0 || isSelectedDifficulty(stages)}
-                                onPress={async () => await handleAddParty(userId, selectedParty, name, selectDate, Array.from(content)[0].toString(), stages, selectedParty?.party ?? [], onClose, setLoadingAdd, dispatch)}>
+                                isDisabled={name.trim() === '' || contents.some(item => !item.content || isSelectedDifficulty(item.stages))}
+                                onPress={async () => await handleAddParty(userId, selectedParty, name, selectDate, contents[0].content, contents[0].stages, contents, selectedParty?.party ?? [], onClose, setLoadingAdd, dispatch)}>
                                 파티 만들기
                             </Button>
                         </ModalFooter>
@@ -1196,7 +1195,8 @@ export type EditBox = {
     name: string,
     date: DateValue | null,
     content: Selection,
-    stages: ControlStage[]
+    stages: ControlStage[],
+    contents: PartyContent[]
 }
 function EditPartyModal({ dispatch, setOpenEdit, isOpenEdit, selectedParty, partyId, bosses }: EditPartyModalProps) {
     const [isLoadingEdit, setLoadingEdit] = useState(false);
@@ -1204,7 +1204,8 @@ function EditPartyModal({ dispatch, setOpenEdit, isOpenEdit, selectedParty, part
         name: '',
         date: null,
         content: new Set([]),
-        stages: []
+        stages: [],
+        contents: [{ content: "", stages: [] }]
     });
 
     useEffect(() => {
@@ -1215,7 +1216,8 @@ function EditPartyModal({ dispatch, setOpenEdit, isOpenEdit, selectedParty, part
             name: findParty.name,
             date: parseAbsolute(findParty.date, 'Asia/Seoul'),
             content: new Set([findParty.content]),
-            stages: findParty.stages
+            stages: findParty.stages,
+            contents: getPartyContents(findParty)
         })
     }, [isOpenEdit]);
 
@@ -1278,35 +1280,7 @@ function EditPartyModal({ dispatch, setOpenEdit, isOpenEdit, selectedParty, part
                                 startContent={<CalendarIcon/>}
                                 onChange={(value) => setBox(prev => ({ ...prev, date: value }))}
                                 classNames={modalFieldClassNames}/>
-                            <Select
-                                isRequired
-                                label="콘텐츠"
-                                placeholder="콘텐츠 선택"
-                                radius="lg"
-                                variant="bordered"
-                                selectedKeys={box.content}
-                                onSelectionChange={onSelectionChangeContent(bosses, box, setBox)}
-                                classNames={modalSelectClassNames}>
-                                {getWeekContents(bosses, [], -1).map((boss) => (
-                                    <SelectItem key={boss.key}>{boss.name}</SelectItem>
-                                ))}
-                            </Select>
-                            {Array.from(box.content)[0] ? getWeekStages(bosses, Array.from(box.content)[0].toString()).map((level, idx) => (
-                                <div key={idx} className="rounded-xl border border-default-200 bg-default-50/60 p-3 dark:border-white/10 dark:bg-white/[0.03]">
-                                    <h3 className="mb-2 text-sm font-bold">{level}관문 난이도</h3>
-                                    <Tabs 
-                                        fullWidth 
-                                        radius="lg"
-                                        color="primary"
-                                        classNames={{ tabList: "bg-default-100 p-1 dark:bg-white/[0.06]", tabContent: "font-semibold" }}
-                                        selectedKey={box.stages.length > idx ? box.stages[idx].difficulty : '선택안함'}
-                                        onSelectionChange={onSelectionChangeStages(idx, box, setBox)}>
-                                        {getDifficultyByStage(bosses, Array.from(box.content)[0].toString(), level).map((diff) => (
-                                            <Tab key={diff} title={diff}/>
-                                        ))}
-                                    </Tabs>
-                                </div>
-                            )) : null}
+                            <RaidContentsEditor bosses={bosses} contents={box.contents} onChange={contents => setBox(prev => ({ ...prev, contents, content: new Set(contents[0]?.content ? [contents[0].content] : []), stages: contents[0]?.stages ?? [] }))}/>
                         </ModalBody>
                         <ModalFooter>
                             <Button radius="lg" variant="light" onPress={onClose}>취소</Button>

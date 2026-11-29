@@ -10,8 +10,6 @@ import DeleteComponent from "./ui/DeleteForm";
 import APIComponent from "./ui/ApiForm";
 import OptionComponent from "./ui/OptionForm";
 import HistoryComponent from "./ui/HistoryForm";
-import DiscordComponent from "./ui/DiscordForm";
-import DiscordGuildComponent from "./ui/DiscordGuildForm";
 import { useSelector } from "react-redux";
 import { RootState } from "../store/store";
 import { LoadingComponent } from "../UtilsCompnents";
@@ -35,18 +33,6 @@ const tabs: { key: SettingMenuIconName; title: string; description: string; comp
         title: '로스트아크 API 키',
         description: '게임 데이터 연동 키 관리',
         component: <APIComponent/>
-    },
-    {
-        key: 'discord',
-        title: 'Discord 연동',
-        description: 'Discord 계정 연결 및 관리',
-        component: <DiscordComponent/>
-    },
-    {
-        key: 'discord-guilds',
-        title: 'Discord 길드 서버 관리',
-        description: 'Discord 서버 기능 및 권한 관리',
-        component: <DiscordGuildComponent/>
     },
     {
         key: 'history',
@@ -134,7 +120,7 @@ export default function SettingClient() {
                                 <span className="truncate text-xs font-medium">{tab.title}<span className="sr-only"> — {tab.description}</span></span>
                             </span>
                         }
-                        className={`relative !w-full min-w-0 whitespace-nowrap ${tab.key === 'discord' || tab.key === 'history' ? "md:mt-3 md:before:absolute md:before:-top-2 md:before:left-0 md:before:right-0 md:before:h-px md:before:bg-default-200 dark:md:before:bg-white/10" : ""}`}>
+                        className={`relative !w-full min-w-0 whitespace-nowrap ${tab.key === 'history' ? "md:mt-3 md:before:absolute md:before:-top-2 md:before:left-0 md:before:right-0 md:before:h-px md:before:bg-default-200 dark:md:before:bg-white/10" : ""}`}>
                         <div className="w-full rounded-2xl border border-default-200/80 bg-content1 p-3 dark:border-white/10 dark:bg-[#18181b] md:pl-4">
                             {tab.key === selectedTab ? tab.component : null}
                         </div>

@@ -66,6 +66,11 @@ const menuItems = [
         item: "파티",
         link: '/raids',
         icon: <RaidIcon size={24}/>
+    },
+    {
+        item: "Discord",
+        link: '/discord',
+        icon: <DiscordIcon className="w-6 h-6"/>
     }
 ];
 
@@ -231,9 +236,9 @@ export function NavMenu() {
                                 fullWidth
                                 as={Link}
                                 radius="sm"
-                                href="/setting?tab=discord"
-                                color={pathname.startsWith('/setting') ? "primary" : "default"}
-                                variant={pathname.startsWith('/setting') ? "flat" : "light"}
+                                href="/discord"
+                                color={pathname.startsWith('/discord') ? "primary" : "default"}
+                                variant={pathname.startsWith('/discord') ? "flat" : "light"}
                                 startContent={<DiscordIcon className="h-6 w-6 text-[#5865F2]"/>}
                                 className="h-11 justify-start px-3 text-md font-medium">
                                 Discord 연동
@@ -315,11 +320,12 @@ export function NavContents() {
     const pathname = usePathname();
 
     const navs = [
-        { href: "/checklist", label: "숙제" },
-        { href: "/calendar", label: "일정" },
-        { href: "/character", label: "전투정보실" },
-        { href: "/addons", label: "도구" },
-        { href: "/raids", label: "파티" },
+        { href: "/checklist", label: "숙제", icon: <HomeworkIcon size={18}/> },
+        { href: "/calendar", label: "일정", icon: <CalIcon size={18}/> },
+        { href: "/character", label: "전투정보실", icon: <CharacterIcon size={18}/> },
+        { href: "/addons", label: "도구", icon: <AddonIcon className="h-[18px] w-[18px]"/> },
+        { href: "/raids", label: "파티", icon: <RaidIcon size={18}/> },
+        { href: "/discord", label: "Discord", icon: <DiscordIcon className="h-[18px] w-[18px]"/> },
     ];
 
     return (
@@ -331,13 +337,13 @@ export function NavContents() {
                     <NavbarItem key={nav.href}>
                         <Link
                             href={nav.href}
-                            color={isActive ? "primary" : "foreground"}
                             className={clsx(
-                                "rounded-lg px-3 py-2 text-base font-medium transition-colors duration-200",
+                                "relative inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-base font-medium transition-colors duration-200",
                                 isActive
-                                    ? "bg-primary/10 font-semibold text-primary"
-                                    : "text-default-500 hover:bg-default-100 hover:text-foreground"
+                                    ? "font-black text-black after:absolute after:bottom-0.5 after:left-3 after:right-3 after:h-px after:bg-current dark:text-white"
+                                    : "text-default-600 hover:text-foreground dark:text-default-400 dark:hover:text-white"
                             )}>
+                            <span aria-hidden="true" className="shrink-0">{nav.icon}</span>
                             {nav.label}
                         </Link>
                     </NavbarItem>

@@ -72,7 +72,7 @@ function PartySlot({ partyId, slotIndex, member, members }: PartySlotProps) {
                         </div>
                         <div className="flex gap-1">
                             <p className="fadedtext text-[9pt] grow">{character.job} · Lv.{character.level} · {character.server}</p>
-                            <p className="fadedtext text-[9pt]">{member.userId}</p>
+                            <p className="fadedtext flex items-center gap-1 text-[9pt]">{member.userId}</p>
                         </div>
                     </div>
                 </div>

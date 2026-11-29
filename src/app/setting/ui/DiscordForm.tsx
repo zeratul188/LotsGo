@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { addToast, Avatar, Button, Card, CardBody, Chip } from "@heroui/react";
+import { addToast, Avatar, Button, Card, CardBody, Chip, Popover, PopoverContent, PopoverTrigger } from "@heroui/react";
 import { useSearchParams } from "next/navigation";
 import DiscordIcon from "@/Icons/DiscordIcon";
 import type { DiscordConnectionStatus } from "../model/discordTypes";
@@ -72,12 +72,13 @@ function formatConnectedAt(value: string | null): string {
     }).format(date);
 }
 
-export default function DiscordComponent() {
+export default function DiscordComponent({ standalone = false }: { standalone?: boolean }) {
     const searchParams = useSearchParams();
     const shownResult = useRef<string | null>(null);
     const [status, setStatus] = useState<DiscordConnectionStatus | null>(null);
     const [isLoading, setLoading] = useState(true);
     const [isUnlinking, setUnlinking] = useState(false);
+    const [needsLogin, setNeedsLogin] = useState(false);
 
     const loadStatus = async () => {
         setLoading(true);
@@ -86,7 +87,12 @@ export default function DiscordComponent() {
                 credentials: "include",
                 cache: "no-store"
             });
+            if (response.status === 401) {
+                setNeedsLogin(true);
+                return;
+            }
             if (!response.ok) throw new Error("DISCORD_STATUS_FAILED");
+            setNeedsLogin(false);
             setStatus(await response.json() as DiscordConnectionStatus);
         } catch {
             addToast({
@@ -151,6 +157,7 @@ export default function DiscordComponent() {
     };
 
     if (isLoading || !status) {
+        if (needsLogin && standalone) return <div className="rounded-2xl border border-default-200 bg-white p-5 text-center dark:border-white/10 dark:bg-[#171717]"><p className="font-semibold">로그인 후 Discord 계정을 연결할 수 있습니다.</p><Button as="a" href="/login?returnTo=%2Fdiscord" color="primary" className="mt-4">로그인</Button></div>;
         return <LoadingComponent heightStyle="min-h-[320px]" message="Discord 연동 정보를 확인하고 있어요"/>;
     }
 
@@ -162,35 +169,36 @@ export default function DiscordComponent() {
         : undefined;
 
     return (
-        <div className="w-full space-y-4">
-            <div className="flex items-center justify-between gap-3">
+        <Card radius="lg" shadow="none" className="w-full border border-default-200/80 dark:border-white/10">
+            <CardBody className="gap-3 p-4 sm:p-5">
+            <div className="flex items-start justify-between gap-3">
                 <div>
-                    <h1 className="text-xl font-bold">Discord 연동</h1>
-                    <p className="mt-1 text-xs text-default-500">Discord 봇에서 내 숙제 현황을 확인할 계정을 연결합니다.</p>
+                    <h2 className="text-lg font-bold">Discord 연동</h2>
+                    <p className="mt-0.5 text-xs text-default-500">Discord 계정과 서버 관리 권한을 연결합니다.</p>
                 </div>
-                <Chip
+                <div className="flex shrink-0 items-center gap-2"><Chip
                     size="sm"
                     radius="full"
                     variant="flat"
                     color={status.linked ? "success" : "default"}>
                     {status.linked ? "연동됨" : "미연동"}
                 </Chip>
+                <Popover placement="bottom-end"><PopoverTrigger><Button isIconOnly size="sm" radius="full" variant="flat" aria-label="연동 안내" className="h-7 w-7 min-w-7 font-bold">!</Button></PopoverTrigger><PopoverContent className="max-w-[min(320px,calc(100vw-32px))] p-4"><div><p className="mb-2 text-sm font-semibold">연동 안내</p><ul className="list-disc space-y-1 pl-4 text-xs leading-5 text-default-500"><li>로츠고 계정과 Discord 계정은 각각 하나씩만 연결할 수 있습니다.</li><li>Discord 비밀번호와 이메일은 저장하지 않습니다.</li><li>Discord 사용자 ID, 사용자명, 표시 이름, 프로필 이미지 정보를 사용합니다.</li><li>연동을 해제하면 Discord 봇에서 숙제 현황을 조회할 수 없습니다.</li></ul></div></PopoverContent></Popover></div>
             </div>
 
-            <Card radius="lg" shadow="none" className="border border-default-200/80 dark:border-white/10">
-                <CardBody className="gap-5 p-4 sm:p-5">
                     {status.linked ? (
-                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                        <div className="flex flex-col gap-3 border-t border-default-200 pt-3 sm:flex-row sm:items-center dark:border-white/10">
                             <Avatar
                                 showFallback
                                 name={displayName}
                                 src={avatarUrl}
-                                className="h-14 w-14 bg-[#5865F2] text-white"/>
+                                className="h-12 w-12 bg-[#5865F2] text-white"/>
                             <div className="min-w-0 grow">
                                 <p className="truncate text-base font-bold">{displayName}</p>
                                 <p className="mt-1 truncate text-sm text-default-500">@{status.user.username}</p>
-                                <p className="mt-2 text-xs text-default-400">연동일: {formatConnectedAt(status.user.connectedAt)}</p>
+                                <p className="mt-1 text-xs text-default-400">연동일: {formatConnectedAt(status.user.connectedAt)}</p>
                             </div>
+                            {standalone && !status.guildsAuthorized && <Button as="a" href="/api/integrations/discord/connect?mode=guilds&returnTo=%2Fdiscord" radius="lg" color="primary" variant="flat" className="w-full font-semibold sm:w-auto">권한 업데이트</Button>}
                             <Button
                                 radius="lg"
                                 color="danger"
@@ -202,7 +210,7 @@ export default function DiscordComponent() {
                             </Button>
                         </div>
                     ) : (
-                        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                        <div className="flex flex-col gap-3 border-t border-default-200 pt-3 sm:flex-row sm:items-center dark:border-white/10">
                             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#5865F2]/10 text-[#5865F2] dark:bg-[#5865F2]/20 dark:text-[#8b9bff]">
                                 <DiscordIcon className="h-9 w-9"/>
                             </div>
@@ -212,7 +220,7 @@ export default function DiscordComponent() {
                             </div>
                             <Button
                                 as="a"
-                                href="/api/integrations/discord/connect"
+                                href={standalone ? "/api/integrations/discord/connect?mode=guilds&returnTo=%2Fdiscord" : "/api/integrations/discord/connect"}
                                 radius="lg"
                                 className="w-full bg-[#5865F2] font-semibold text-white sm:w-auto"
                                 startContent={<DiscordIcon className="h-5 w-5"/>}>
@@ -220,20 +228,8 @@ export default function DiscordComponent() {
                             </Button>
                         </div>
                     )}
-                </CardBody>
-            </Card>
-
-            <Card radius="lg" shadow="none" className="border border-default-200/80 dark:border-white/10">
-                <CardBody className="gap-3 p-4">
-                    <p className="text-sm font-semibold">연동 안내</p>
-                    <ul className="list-disc space-y-1.5 pl-5 text-xs leading-5 text-default-500">
-                        <li>로츠고 계정과 Discord 계정은 각각 하나씩만 연결할 수 있습니다.</li>
-                        <li>Discord 비밀번호와 이메일은 저장하지 않습니다.</li>
-                        <li>연동에는 Discord 사용자 ID, 사용자명, 표시 이름, 프로필 이미지 정보가 사용됩니다.</li>
-                        <li>연동을 해제하면 Discord 봇에서 숙제 현황을 조회할 수 없습니다.</li>
-                    </ul>
-                </CardBody>
-            </Card>
-        </div>
+            {standalone && status.linked && <p className={status.guildsAuthorized ? "text-xs text-success" : "text-xs text-warning"}>{status.guildsAuthorized ? "서버 관리 권한이 승인되었습니다." : "서버 관리 기능을 사용하려면 권한 업데이트가 필요합니다."}</p>}
+            </CardBody>
+        </Card>
     );
 }

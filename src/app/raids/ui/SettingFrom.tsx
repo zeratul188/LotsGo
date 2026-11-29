@@ -88,7 +88,6 @@ export function PartySettingComponent({ raid, members, dispatch }: PartySettingC
 
     const userId = useSelector((state: RootState) => state.party.userId);
     const isManager = isManagerByUserId(raid, userId);
-
     const onChangeName = handleChangeName(changeName, raid, dispatch, setLoadingChangeName);
     const onPressCopyToClipboard = async () => {
         await copyToClipboard(raid.link);

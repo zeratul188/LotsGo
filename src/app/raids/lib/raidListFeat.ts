@@ -514,9 +514,10 @@ export async function handleRefreshPartys(
 }
 
 // 참여할 파티의 콘텐츠 최대 인원 반환 함수
-export function getMaxLengthByContent(bosses: Boss[], contentId: string): number {
-    const findBoss = getBossDataById(bosses, contentId);
-    return findBoss ? findBoss.max : 0;
+export function getMaxLengthByContent(bosses: Boss[], contentId: string | string[]): number {
+    const ids = Array.isArray(contentId) ? contentId : [contentId];
+    const lengths = ids.map(id => getBossDataById(bosses, id)?.max ?? 0);
+    return lengths.length && lengths.every(length => length > 0) ? Math.min(...lengths) : 0;
 }
 
 // 파티 참여 이벤트 함수
@@ -570,9 +571,10 @@ export async function handleJoinRaid(ui: JoinRaidUI, payload: JoinRaidPayload) {
         })
     });
     if (!res.ok) {
+        const failure = await res.json().catch(() => null);
         addToast({
             title: `요청 오류`,
-            description: `데이터를 수정하는데 문제가 발생하였습니다.`,
+            description: `${failure?.error ?? "참여 요청을 처리하지 못했습니다."}${failure?.code ? ` (${failure.code})` : ""}`,
             color: "danger"
         });
         ui.setLoadingJoin(false);

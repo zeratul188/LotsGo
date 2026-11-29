@@ -90,7 +90,8 @@ export type ManageableDiscordGuild = {
     name: string,
     icon: string | null,
     owner: boolean,
-    botInstalled: boolean
+    botInstalled: boolean,
+    canManage?: boolean
 }
 
 export type DiscordGuildChannel = {
@@ -190,6 +191,10 @@ function toPermission(value: unknown): bigint {
     if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
     if (typeof value === "string" && /^\d+$/.test(value)) return BigInt(value);
     return BigInt(0);
+}
+
+export function canManageDiscordGuild(guild: DiscordGuild): boolean {
+    return guild.owner === true || (toPermission(guild.permissions) & ADMINISTRATOR) === ADMINISTRATOR;
 }
 
 function toStringArray(value: unknown): string[] {
@@ -313,7 +318,8 @@ function getBotAuthorization(): string {
 
 export async function getManageableDiscordGuilds(
     req: NextRequest,
-    session: AuthenticatedMemberSession
+    session: AuthenticatedMemberSession,
+    includeAll = false
 ): Promise<{ guilds: ManageableDiscordGuild[], botUserId: string }> {
     const accessToken = await getGuildAccessToken(req, session);
     const botAuthorization = getBotAuthorization();
@@ -330,19 +336,20 @@ export async function getManageableDiscordGuilds(
         botUserId: botUser.id,
         guilds: userGuilds
             .filter(guild => typeof guild?.id === "string" && typeof guild.name === "string")
-            .filter(guild => guild.owner === true || (toPermission(guild.permissions) & ADMINISTRATOR) === ADMINISTRATOR)
+            .filter(guild => includeAll || canManageDiscordGuild(guild))
             .map(guild => ({
                 id: guild.id,
                 name: guild.name,
                 icon: guild.icon,
                 owner: guild.owner === true,
+                canManage: canManageDiscordGuild(guild),
                 botInstalled: botGuildIds.has(guild.id)
             }))
             .sort((a, b) => Number(b.botInstalled) - Number(a.botInstalled) || a.name.localeCompare(b.name, "ko"))
     };
 }
 
-export async function assertDiscordGuildAdministrator(
+export async function assertDiscordGuildMember(
     req: NextRequest,
     session: AuthenticatedMemberSession,
     guildId: string
@@ -352,9 +359,39 @@ export async function assertDiscordGuildAdministrator(
     const guilds = await discordFetch<DiscordGuild[]>("/users/@me/guilds", `Bearer ${accessToken}`);
     if (!Array.isArray(guilds)) throw new Error("DISCORD_API_RESPONSE_INVALID");
     const guild = guilds.find(item => item.id === guildId);
-    if (!guild || (!guild.owner && (toPermission(guild.permissions) & ADMINISTRATOR) !== ADMINISTRATOR)) {
+    if (!guild) {
         throw new Error("DISCORD_GUILD_FORBIDDEN");
     }
+    return guild;
+}
+
+export async function assertDiscordGuildAdministrator(
+    req: NextRequest,
+    session: AuthenticatedMemberSession,
+    guildId: string
+): Promise<DiscordGuild> {
+    const guild = await assertDiscordGuildMember(req, session, guildId);
+    if (!canManageDiscordGuild(guild)) {
+        throw new Error("DISCORD_GUILD_FORBIDDEN");
+    }
+    return guild;
+}
+
+export async function getDiscordGuildManagerRoleIds(guildId: string): Promise<string[]> {
+    const snapshot = await adminDB.collection("discordGuildManagerRoles").doc(guildId).get();
+    const ids = snapshot.data()?.roleIds;
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && /^\d{17,20}$/.test(id)) : [];
+}
+
+export async function assertDiscordGuildManager(req: NextRequest, session: AuthenticatedMemberSession, guildId: string): Promise<DiscordGuild> {
+    const guild = await assertDiscordGuildMember(req, session, guildId);
+    if (canManageDiscordGuild(guild)) return guild;
+    const userId = session.memberData.discord?.userId;
+    if (typeof userId !== "string" || !/^\d{17,20}$/.test(userId)) throw new Error("DISCORD_GUILD_FORBIDDEN");
+    const roleIds = await getDiscordGuildManagerRoleIds(guildId);
+    if (!roleIds.length) throw new Error("DISCORD_GUILD_FORBIDDEN");
+    const member = await discordFetch<{ roles?: string[] }>(`/guilds/${guildId}/members/${userId}`, getBotAuthorization());
+    if (!Array.isArray(member.roles) || !member.roles.some(id => roleIds.includes(id))) throw new Error("DISCORD_GUILD_FORBIDDEN");
     return guild;
 }
 
@@ -508,6 +545,47 @@ export async function deleteDiscordMessage(channelId: string, messageId: string)
     await discordFetch<void>(`/channels/${channelId}/messages/${messageId}`, getBotAuthorization(), {
         method: "DELETE"
     });
+}
+
+export async function getDiscordGuildMemberName(guildId: string, userId: string): Promise<string | null> {
+    try {
+        const member = await discordFetch<{ nick?: string | null, user?: { username?: string, global_name?: string | null } }>(
+            `/guilds/${guildId}/members/${userId}`, getBotAuthorization()
+        );
+        const username = member.user?.username;
+        if (!username) return null;
+        return `${member.nick || member.user?.global_name || username} (@${username})`;
+    } catch {
+        return null;
+    }
+}
+
+export async function getDiscordGuildMembers(guildId: string) {
+    const authorization = getBotAuthorization();
+    const roles = await discordFetch<Array<{ id: string, name: string, color: number, position: number, permissions: string }>>(`/guilds/${guildId}/roles`, authorization);
+    if (!Array.isArray(roles)) throw new Error("DISCORD_API_RESPONSE_INVALID");
+    const members: Array<{ user?: { id?: string, username?: string, global_name?: string | null, avatar?: string | null, bot?: boolean }, nick?: string | null, avatar?: string | null, roles?: string[], joined_at?: string | null }> = [];
+    let after = "";
+    while (true) {
+        const batch = await discordFetch<typeof members>(`/guilds/${guildId}/members?limit=1000${after ? `&after=${after}` : ""}`, authorization);
+        if (!Array.isArray(batch)) throw new Error("DISCORD_API_RESPONSE_INVALID");
+        members.push(...batch);
+        if (batch.length < 1000) break;
+        const lastId = batch[batch.length - 1]?.user?.id;
+        if (!lastId || lastId === after) throw new Error("DISCORD_API_RESPONSE_INVALID");
+        after = lastId;
+    }
+    return {
+        roles: roles.filter(role => role.id !== guildId && typeof role.name === "string").map(role => ({ id: role.id, name: role.name, color: role.color, position: role.position, administrator: (toPermission(role.permissions) & ADMINISTRATOR) === ADMINISTRATOR })),
+        members: members.filter(member => member.user?.id && !member.user.bot).map(member => ({
+            id: member.user!.id!,
+            username: member.user?.username ?? "",
+            name: member.nick || member.user?.global_name || member.user?.username || "알 수 없음",
+            avatar: member.avatar ? `https://cdn.discordapp.com/guilds/${guildId}/users/${member.user!.id}/avatars/${member.avatar}.png?size=128` : member.user?.avatar ? `https://cdn.discordapp.com/avatars/${member.user!.id}/${member.user.avatar}.png?size=128` : null,
+            roleIds: Array.isArray(member.roles) ? member.roles.filter((id): id is string => typeof id === "string") : [],
+            joinedAt: member.joined_at ?? null
+        }))
+    };
 }
 
 export function isDiscordApiNotFound(error: unknown): boolean {

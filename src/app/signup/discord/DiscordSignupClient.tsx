@@ -128,7 +128,7 @@ export default function DiscordSignupClient() {
     const continueWithExistingAccount = async () => {
         setDuplicatePrompt(false);
         await cancelSignup(false);
-        router.push(`/login?returnTo=${encodeURIComponent("/setting?tab=discord")}`);
+        router.push(`/login?returnTo=${encodeURIComponent("/discord")}`);
     };
 
     const submit = async () => {

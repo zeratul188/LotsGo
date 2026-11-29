@@ -11,6 +11,12 @@ export type TeamCharacter = {
     isManager: boolean
 }
 
+export type PartyContent = { content: string, stages: ControlStage[] };
+
+export function getPartyContents(party: Party): PartyContent[] {
+    return party.contents?.length ? party.contents : [{ content: party.content, stages: party.stages }];
+}
+
 // 파티
 export type Party = {
     id: string,
@@ -18,6 +24,7 @@ export type Party = {
     date: string,
     content: string,
     stages: ControlStage[],
+    contents?: PartyContent[],
     teams: TeamCharacter[]
 }
 
