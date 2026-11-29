@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDB } from "@/utiils/firebaseAdmin";
 import { getAuthenticatedMemberSession } from "@/lib/serverSession";
 import {
-    assertDiscordGuildAdministrator,
+    assertDiscordGuildManager,
     deleteDiscordMessage,
     editDiscordMessage,
     getDiscordGuildConfigId,
@@ -87,7 +87,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId } = await context.params;
-        const guild = await assertDiscordGuildAdministrator(req, session, guildId);
+        const guild = await assertDiscordGuildManager(req, session, guildId);
         const resources = await getDiscordGuildResources(guild);
         const snapshot = await adminDB
             .collection("discordGuildNicknameConfigs")
@@ -105,7 +105,7 @@ export async function PUT(req: NextRequest, context: RouteContext) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId } = await context.params;
-        const guild = await assertDiscordGuildAdministrator(req, session, guildId);
+        const guild = await assertDiscordGuildManager(req, session, guildId);
         const resources = await getDiscordGuildResources(guild);
         const body = await req.json() as NicknameConfigInput;
         const channelId = stringValue(body.channelId);
@@ -164,7 +164,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId } = await context.params;
-        const guild = await assertDiscordGuildAdministrator(req, session, guildId);
+        const guild = await assertDiscordGuildManager(req, session, guildId);
         const resources = await getDiscordGuildResources(guild);
         const configId = getDiscordGuildConfigId(guildId);
         const configRef = adminDB.collection("discordGuildNicknameConfigs").doc(configId);

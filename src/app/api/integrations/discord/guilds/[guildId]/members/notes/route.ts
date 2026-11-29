@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertDiscordGuildAdministrator, getDiscordGuildMembers } from "@/lib/discordGuild";
+import { assertDiscordGuildManager, getDiscordGuildMembers } from "@/lib/discordGuild";
 import { memberNotes, readMemberNotes } from "@/lib/discordMemberNotes";
 import { getAuthenticatedMemberSession } from "@/lib/serverSession";
 
@@ -10,7 +10,7 @@ async function handle(req: NextRequest, context: Context, cleanup: boolean) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId } = await context.params;
-        await assertDiscordGuildAdministrator(req, session, guildId);
+        await assertDiscordGuildManager(req, session, guildId);
         const data = await getDiscordGuildMembers(guildId);
         if (cleanup) {
             const ids = new Set(data.members.map(member => member.id));

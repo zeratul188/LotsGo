@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Avatar, Card, CardBody, Chip, Select, SelectItem, Tab, Tabs } from "@heroui/react";
+import { Avatar, Card, CardBody, Chip, Select, SelectItem, Spinner, Tab, Tabs } from "@heroui/react";
 import type { DiscordConnectionStatus } from "@/app/setting/model/discordTypes";
 import DiscordBotInstallNotice from "@/app/setting/ui/DiscordBotInstallNotice";
 import DiscordIcon from "@/Icons/DiscordIcon";
@@ -23,7 +23,7 @@ function roleColor(guild: Guild) {
     return guild.owner ? "text-orange-600 dark:text-orange-400" : guild.canManage ? "text-primary" : "text-default-500";
 }
 
-function ReadOnlyGuildTabs({ guildId, botInstalled, botUserId }: { guildId: string, botInstalled: boolean, botUserId: string }) {
+function ReadOnlyGuildTabs({ guildId, botInstalled, botUserId, onManagePermission }: { guildId: string, botInstalled: boolean, botUserId: string, onManagePermission: (canManage: boolean) => void }) {
     return <Tabs aria-label="Discord 서버 관리 기능" defaultSelectedKey="members" variant="solid" color="primary" classNames={{
         base: "w-full min-w-0",
         tabList: "w-full max-w-full gap-1 overflow-x-auto rounded-xl bg-default-100/70 p-1 dark:bg-white/5",
@@ -31,7 +31,7 @@ function ReadOnlyGuildTabs({ guildId, botInstalled, botUserId }: { guildId: stri
         tabContent: "font-semibold group-data-[selected=true]:text-white",
         panel: "w-full min-w-0 px-0 pt-4"
     }}>
-        <Tab key="members" title="이용자 현황"><DiscordMemberList guildId={guildId} botInstalled={botInstalled} botUserId={botUserId}/></Tab>
+        <Tab key="members" title="이용자 현황"><DiscordMemberList guildId={guildId} botInstalled={botInstalled} botUserId={botUserId} onManagePermission={onManagePermission}/></Tab>
         <Tab key="parties" title="파티 목록">
             {!botInstalled && <p className="mb-4 text-sm text-default-500">로츠고봇이 설치되지 않았습니다. 서버 관리자에게 설치를 요청해 주세요.</p>}
             <DiscordPartyList guildId={guildId}/>
@@ -49,6 +49,21 @@ export default function DiscordServerSection() {
     const [selectedId, setSelectedId] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(true);
+    const [delegatedGuildId, setDelegatedGuildId] = useState("");
+
+    useEffect(() => {
+        setDelegatedGuildId("");
+        if (!selectedId || !guilds.find(guild => guild.id === selectedId)?.botInstalled) return;
+        let active = true;
+        fetch(`/api/integrations/discord/guilds/${selectedId}/members?permission=1`, { cache: "no-store" })
+            .then(async response => {
+                if (!response.ok) return;
+                const data = await response.json() as { canManage: boolean };
+                if (active && data.canManage) setDelegatedGuildId(selectedId);
+            })
+            .catch(() => undefined);
+        return () => { active = false; };
+    }, [selectedId, guilds]);
 
     useEffect(() => {
         let active = true;
@@ -81,7 +96,7 @@ export default function DiscordServerSection() {
     const selected = guilds.find(guild => guild.id === selectedId);
     return <><Card radius="lg" shadow="none" className="mt-5 border border-default-200/80 dark:border-white/10">
         <CardBody className="gap-4 p-4 sm:p-5">
-            {loading ? <p className="py-8 text-center text-sm text-default-500">서버 정보를 불러오는 중입니다.</p>
+            {loading ? <div className="flex flex-col items-center justify-center gap-3 py-8 text-sm text-default-500"><Spinner size="sm" color="primary" aria-label="서버 정보를 불러오는 중"/><p>서버 정보를 불러오는 중입니다.</p></div>
                 : error ? <p className="py-8 text-center text-sm text-danger">{error}</p>
                 : !connection?.linked ? <div className="flex min-h-36 flex-col items-center justify-center gap-2 text-center"><DiscordIcon className="h-8 w-8 text-default-400"/><p className="font-semibold">Discord 계정이 연동되지 않았습니다.</p><p className="text-sm text-default-500">서버 목록을 보려면 먼저 Discord 계정을 연동해 주세요.</p></div>
                 : !connection.guildsAuthorized ? <div className="flex min-h-36 flex-col items-center justify-center gap-2 text-center"><p className="font-semibold">서버 목록 권한이 필요합니다.</p><p className="text-sm text-default-500">위의 권한 업데이트 버튼으로 승인해 주세요.</p></div>
@@ -99,10 +114,10 @@ export default function DiscordServerSection() {
         </CardBody>
     </Card>
     {!loading && connection?.linked && connection.guildsAuthorized && !error && <Card radius="lg" shadow="none" className="mt-4 border border-default-200/80 dark:border-white/10"><CardBody className="p-4 sm:p-5">
-        {!selected ? <p className="flex min-h-40 items-center justify-center text-center text-sm text-default-500">서버를 선택해 주세요.</p>
-            : !selected.canManage ? <ReadOnlyGuildTabs guildId={selected.id} botInstalled={selected.botInstalled} botUserId={botUserId}/>
+        {!selected ? <div className="flex min-h-40 flex-col items-center justify-center gap-2 text-center text-sm text-default-500"><svg aria-hidden="true" className="h-9 w-9 text-default-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01M11 6.5h6M11 17.5h6"/></svg><p>서버를 선택해 주세요.</p></div>
+            : !selected.canManage && delegatedGuildId !== selected.id ? <ReadOnlyGuildTabs key={selected.id} guildId={selected.id} botInstalled={selected.botInstalled} botUserId={botUserId} onManagePermission={canManage => { if (canManage) setDelegatedGuildId(selected.id); }}/>
             : !selected.botInstalled ? <DiscordBotInstallNotice botUserId={botUserId}/>
-            : <DiscordGuildComponent embeddedGuildId={selected.id}/>}
+            : <DiscordGuildComponent key={selected.id} embeddedGuildId={selected.id}/>}
     </CardBody></Card>}
     </>;
 }

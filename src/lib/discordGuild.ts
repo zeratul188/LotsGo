@@ -377,6 +377,24 @@ export async function assertDiscordGuildAdministrator(
     return guild;
 }
 
+export async function getDiscordGuildManagerRoleIds(guildId: string): Promise<string[]> {
+    const snapshot = await adminDB.collection("discordGuildManagerRoles").doc(guildId).get();
+    const ids = snapshot.data()?.roleIds;
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string" && /^\d{17,20}$/.test(id)) : [];
+}
+
+export async function assertDiscordGuildManager(req: NextRequest, session: AuthenticatedMemberSession, guildId: string): Promise<DiscordGuild> {
+    const guild = await assertDiscordGuildMember(req, session, guildId);
+    if (canManageDiscordGuild(guild)) return guild;
+    const userId = session.memberData.discord?.userId;
+    if (typeof userId !== "string" || !/^\d{17,20}$/.test(userId)) throw new Error("DISCORD_GUILD_FORBIDDEN");
+    const roleIds = await getDiscordGuildManagerRoleIds(guildId);
+    if (!roleIds.length) throw new Error("DISCORD_GUILD_FORBIDDEN");
+    const member = await discordFetch<{ roles?: string[] }>(`/guilds/${guildId}/members/${userId}`, getBotAuthorization());
+    if (!Array.isArray(member.roles) || !member.roles.some(id => roleIds.includes(id))) throw new Error("DISCORD_GUILD_FORBIDDEN");
+    return guild;
+}
+
 function applyOverwrite(permissions: bigint, deny: unknown, allow: unknown): bigint {
     return (permissions & ~toPermission(deny)) | toPermission(allow);
 }

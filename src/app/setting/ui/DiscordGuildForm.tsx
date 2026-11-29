@@ -29,6 +29,7 @@ import DiscordVoiceForm from "./DiscordVoiceForm";
 import DiscordBotInstallNotice from "./DiscordBotInstallNotice";
 import DiscordPartyList from "@/app/discord/DiscordPartyList";
 import DiscordMemberList from "@/app/discord/DiscordMemberList";
+import DiscordManagementSettings from "@/app/discord/DiscordManagementSettings";
 
 const defaultForm: DiscordWelcomeForm = {
     channelId: "",
@@ -147,7 +148,7 @@ export default function DiscordGuildComponent({ embeddedGuildId }: { embeddedGui
     const loadGuilds = async () => {
         setLoadingGuilds(true);
         try {
-            const response = await fetch("/api/integrations/discord/guilds", {
+            const response = await fetch(embedded ? "/api/integrations/discord/guilds?view=all" : "/api/integrations/discord/guilds", {
                 credentials: "include",
                 cache: "no-store"
             });
@@ -673,6 +674,7 @@ export default function DiscordGuildComponent({ embeddedGuildId }: { embeddedGui
                         botInstalled={selectedGuild?.botInstalled === true}
                         botUserId={botUserId}/>
                 </Tab>
+                {embedded && <Tab key="settings" title="설정"><DiscordManagementSettings guildId={selectedGuildId}/></Tab>}
             </Tabs>
         </div>
     );

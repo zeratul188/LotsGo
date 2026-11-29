@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDB } from "@/utiils/firebaseAdmin";
 import { getAuthenticatedMemberSession } from "@/lib/serverSession";
-import { assertDiscordGuildMember, canManageDiscordGuild, deleteDiscordMessage, isDiscordApiNotFound, sendDiscordMessage } from "@/lib/discordGuild";
+import { assertDiscordGuildMember, assertDiscordGuildManager, deleteDiscordMessage, isDiscordApiNotFound, sendDiscordMessage } from "@/lib/discordGuild";
 import { buildDiscordPartyMessage } from "@/lib/discordPartyMessage";
 
 type Context = { params: Promise<{ guildId: string, partyId: string }> };
@@ -14,8 +14,8 @@ export async function POST(req: NextRequest, context: Context) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId, partyId } = await context.params;
-        const guild = await assertDiscordGuildMember(req, session, guildId);
-        const canManageGuild = canManageDiscordGuild(guild);
+        await assertDiscordGuildMember(req, session, guildId);
+        const canManageGuild = await assertDiscordGuildManager(req, session, guildId).then(() => true).catch(() => false);
         const discordUserId = typeof session.memberData.discord?.userId === "string" ? session.memberData.discord.userId : "";
         const ref = adminDB.collection("discordParties").doc(partyId);
         const snapshot = await ref.get();
@@ -79,8 +79,8 @@ export async function DELETE(req: NextRequest, context: Context) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId, partyId } = await context.params;
-        const guild = await assertDiscordGuildMember(req, session, guildId);
-        const canManageGuild = canManageDiscordGuild(guild);
+        await assertDiscordGuildMember(req, session, guildId);
+        const canManageGuild = await assertDiscordGuildManager(req, session, guildId).then(() => true).catch(() => false);
         const discordUserId = typeof session.memberData.discord?.userId === "string" ? session.memberData.discord.userId : "";
         const ref = adminDB.collection("discordParties").doc(partyId);
         const party = await adminDB.runTransaction(async tx => {

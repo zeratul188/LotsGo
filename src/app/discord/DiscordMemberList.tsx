@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, Button, Chip, Input, Pagination, Progress, Select, SelectItem, Tooltip, Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, Textarea, Popover, PopoverTrigger, PopoverContent } from "@heroui/react";
 
 type Member = { id: string; username: string; name: string; avatar: string | null; roleIds: string[]; joinedAt: string | null };
@@ -11,7 +11,7 @@ type SortDirection = "asc" | "desc";
 const PAGE_SIZE = 30;
 const cooldownKey = "discord-members-refresh-until";
 
-export default function DiscordMemberList({ guildId, botInstalled, botUserId }: { guildId: string; botInstalled: boolean; botUserId?: string }) {
+export default function DiscordMemberList({ guildId, botInstalled, botUserId, onManagePermission }: { guildId: string; botInstalled: boolean; botUserId?: string; onManagePermission?: (canManage: boolean) => void }) {
     const [members, setMembers] = useState<Member[]>([]);
     const [roles, setRoles] = useState<Role[]>([]);
     const [loading, setLoading] = useState(false);
@@ -30,26 +30,30 @@ export default function DiscordMemberList({ guildId, botInstalled, botUserId }: 
     const [draft, setDraft] = useState("");
     const [saving, setSaving] = useState(false);
     const [noteError, setNoteError] = useState("");
+    const requestId = useRef(0);
 
     const load = useCallback(async () => {
         if (!botInstalled) return;
+        const currentRequest = ++requestId.current;
         setLoading(true);
         setError("");
         try {
             const response = await fetch(`/api/integrations/discord/guilds/${guildId}/members`, { cache: "no-store" });
             const data = await response.json();
             if (!response.ok) throw new Error(data.error || "서버 구성원을 불러오지 못했습니다.");
+            if (currentRequest !== requestId.current) return;
             setMembers(data.members ?? []);
             setRoles(data.roles ?? []);
             setCanManage(data.canManage === true);
+            onManagePermission?.(data.canManage === true);
             setNotes(data.notes ?? []);
             setDepartedNotes(data.departedNotes ?? []);
         } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "서버 구성원을 불러오지 못했습니다.");
-        } finally { setLoading(false); }
+            if (currentRequest === requestId.current) setError(cause instanceof Error ? cause.message : "서버 구성원을 불러오지 못했습니다.");
+        } finally { if (currentRequest === requestId.current) setLoading(false); }
     }, [guildId, botInstalled]);
 
-    useEffect(() => { setMembers([]); setRoles([]); setCanManage(false); setNotes([]); setDepartedNotes([]); setEditing(null); setWithoutRoles(false); setSearch(""); setSelectedRoles(new Set()); setPage(1); setSort({ key: "default", direction: "desc" }); void load(); }, [load]);
+    useEffect(() => { setMembers([]); setRoles([]); setCanManage(false); setNotes([]); setDepartedNotes([]); setEditing(null); setWithoutRoles(false); setSearch(""); setSelectedRoles(new Set()); setPage(1); setSort({ key: "default", direction: "desc" }); void load(); return () => { requestId.current += 1; }; }, [load]);
     useEffect(() => {
         setCooldownUntil(Number(localStorage.getItem(cooldownKey) || 0));
         const timer = window.setInterval(() => setNow(Date.now()), 1000);

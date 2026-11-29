@@ -6,6 +6,7 @@ import AttackIcon from "@/Icons/AttackIcon";
 import SupportorIcon from "@/Icons/SupportorIcon";
 import DeleteIcon from "@/app/icons/DeleteIcon";
 import PersonIcon from "@/Icons/PersonIcon";
+import SearchEmptyIcon from "@/Icons/SearchEmptyIcon";
 
 type Participant = { discordUserId: string; characterName: string; characterClassName: string; itemAvgLevel: string; combatPower: string; role: "dealer" | "support" };
 type Party = { id: string; title: string; bossNames: string[]; dateText: string; ownerDisplay: string; canManage: boolean; maxParticipants: number; participants: Participant[]; status: "active" | "deleting" };
@@ -49,6 +50,14 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
         void loadParties();
         return () => { requestId.current += 1; };
     }, [cooldownKey, messageCooldownKey, loadParties]);
+
+    useEffect(() => {
+        const onChange = (event: Event) => {
+            if ((event as CustomEvent<string>).detail === guildId) void loadParties();
+        };
+        window.addEventListener("discord-parties-changed", onChange);
+        return () => window.removeEventListener("discord-parties-changed", onChange);
+    }, [guildId, loadParties]);
 
     useEffect(() => {
         const onStorage = (event: StorageEvent) => {
@@ -128,7 +137,7 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
         {loading && <Progress isIndeterminate aria-label="파티 목록을 불러오는 중" size="sm" color="primary"/>}
         {loading && !parties.length ? <p className="py-12 text-center text-sm text-default-500">파티 목록을 불러오는 중입니다.</p> : null}
         {error && <p className="py-12 text-center text-sm text-danger">{error}</p>}
-        {!loading && !error && !filteredParties.length && <p className="py-12 text-center text-sm text-default-500">{parties.length ? "검색 조건에 맞는 파티가 없습니다." : "이 서버에 등록된 파티가 없습니다."}</p>}
+        {!loading && !error && !filteredParties.length && <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-default-500"><SearchEmptyIcon size={40} className="text-default-400"/><p>{parties.length ? "검색 조건에 맞는 파티가 없습니다." : "이 서버에 등록된 파티가 없습니다."}</p></div>}
         {filteredParties.length > 0 && <>
         <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)_90px_84px] gap-3 px-4 text-xs font-semibold text-default-500 lg:grid"><span>제목</span><span>레이드 목록</span><span>일정</span><span>파티장</span><span>참여 인원</span><span>관리</span></div>
         {filteredParties.map(party => <div key={party.id} className="overflow-hidden rounded-xl border border-default-200 dark:border-white/10">

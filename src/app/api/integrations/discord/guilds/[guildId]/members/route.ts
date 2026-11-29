@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertDiscordGuildMember, canManageDiscordGuild, getDiscordGuildMembers } from "@/lib/discordGuild";
+import { assertDiscordGuildMember, assertDiscordGuildManager, getDiscordGuildMembers } from "@/lib/discordGuild";
 import { readMemberNotes } from "@/lib/discordMemberNotes";
 import { getAuthenticatedMemberSession } from "@/lib/serverSession";
 
@@ -10,9 +10,13 @@ export async function GET(req: NextRequest, context: Context) {
         const session = await getAuthenticatedMemberSession(req);
         if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
         const { guildId } = await context.params;
-        const guild = await assertDiscordGuildMember(req, session, guildId);
+        await assertDiscordGuildMember(req, session, guildId);
+        if (req.nextUrl.searchParams.get("permission") === "1") {
+            const canManage = await assertDiscordGuildManager(req, session, guildId).then(() => true).catch(() => false);
+            return NextResponse.json({ canManage }, { headers: { "Cache-Control": "private, no-store" } });
+        }
         const data = await getDiscordGuildMembers(guildId);
-        const canManage = canManageDiscordGuild(guild);
+        const canManage = await assertDiscordGuildManager(req, session, guildId).then(() => true).catch(() => false);
         const notes = canManage ? await readMemberNotes(guildId) : [];
         const ids = new Set(data.members.map(member => member.id));
         return NextResponse.json({ ...data, canManage, ...(canManage ? { notes: notes.filter(note => ids.has(note.id)), departedNotes: notes.filter(note => !ids.has(note.id)) } : {}) }, { headers: { "Cache-Control": "private, no-store" } });
