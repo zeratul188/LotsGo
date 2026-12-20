@@ -78,6 +78,8 @@ Run checks that are proportional to the change. At minimum, run `npx tsc --noEmi
 
 ## Agent Collaboration
 
+- Use these fixed display names in user-facing updates: **베가 (Vega)** for the main planning/integration agent, **알파 (Alpha)** for `lotsgo_frontend`, **브라보 (Bravo)** for `lotsgo_backend`, and **찰리 (Charlie)** for `lotsgo_reviewer`. Keep the configuration identifiers unchanged.
+- Report progress as `[이름 · 상태] 구체적인 작업` (for example, `[알파 · 구현 중] 신청 화면을 구현하고 있습니다.`). Report only actual agent activity; do not imply that an unstarted agent is working.
 - The main agent owns planning and integration. Do not spawn a separate planner: the normal team is the main agent plus `lotsgo_frontend` and `lotsgo_backend`, with `lotsgo_reviewer` added when needed (four agents total at most).
 - Handle small, cohesive changes directly. For features spanning UI and server/data work, delegate independent implementation to the frontend and backend agents. Use only one specialist when only one area needs work; do not fill every slot by default.
 - Before implementation, the main agent defines acceptance criteria, request/response shapes (including errors and nullable fields), shared types, persisted-data compatibility, and file ownership. Reuse existing contracts where possible. Record this agreement in the task instructions; do not create new abstractions just to divide work.
