@@ -606,6 +606,7 @@ export function ChecklistStatue({
     const completedHomeworkStages = getCompleteChecklistByStage(checklist);
     const totalHomeworkStages = getAllCountChecklistByStage(checklist);
     const homeworkProgress = totalHomeworkStages > 0 ? Math.round(Math.min(100, Math.max(0, completedHomeworkStages / totalHomeworkStages * 100))) : 0;
+    const lifeProgress = max > 0 ? Math.min(100, Math.max(0, life / max * 100)) : 0;
     const availableGold = Math.max(totalGold - haveGold, 0);
     const availableBoundGold = Math.max(
         filteredChecklist
@@ -630,7 +631,17 @@ export function ChecklistStatue({
                                     setStatusTooltipOpen(false);
                                     setStatusPopoverOpen(!isStatusPopoverOpen);
                                 }} onMouseEnter={() => setStatusTooltipOpen(true)} onMouseLeave={() => setStatusTooltipOpen(false)} onFocus={() => setStatusTooltipOpen(true)} onBlur={() => setStatusTooltipOpen(false)} className="h-9 min-h-9 w-9 min-w-9 border border-transparent p-0 text-default-700 dark:text-white">
-                                    <ChecklistMenuIcon name="gold"/>
+                                    <span aria-hidden="true" className="flex h-4 w-4 items-center justify-center gap-0.5">
+                                        {[
+                                            { progress: goldProgress, color: "bg-warning" },
+                                            { progress: homeworkProgress, color: "bg-secondary" },
+                                            { progress: lifeProgress, color: "bg-success" },
+                                        ].map(({ progress, color }, index) => (
+                                            <span key={index} className="relative h-3.5 w-1 overflow-hidden rounded-sm bg-default-200 dark:bg-default-700">
+                                                <span className={`absolute inset-x-0 bottom-0 ${color}`} style={{ height: `${progress}%` }}/>
+                                            </span>
+                                        ))}
+                                    </span>
                                 </Button>
                             </span>
                             <CompactPopoverTooltip anchorRef={statusAnchorRef} label="이번 주 현황" isOpen={isStatusTooltipOpen && !isStatusPopoverOpen}/>
@@ -668,7 +679,11 @@ export function ChecklistStatue({
                                                 </PopoverContent>
                                             </Popover>
                                             <span className="ml-auto shrink-0 font-semibold tabular-nums text-warning-600 dark:text-warning-400">{goldProgress}%</span>
-                                            <button type="button" className="shrink-0 text-primary dark:text-primary-200" onClick={onGoldDetailOpen}>자세히 ›</button>
+                                            <button type="button" className="shrink-0 text-primary dark:text-primary-200" onClick={() => {
+                                                setStatusPopoverOpen(false);
+                                                setStatusTooltipOpen(false);
+                                                onGoldDetailOpen();
+                                            }}>자세히 ›</button>
                                         </div>
                                     </div>
                                     <div className="border-t border-default-200/80 pt-2 dark:border-white/10">
