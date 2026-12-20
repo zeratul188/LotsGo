@@ -1,0 +1,4 @@
+# Main coordinator plus up to three specialists. See AGENTS.md.
+[agents]
+enabled = true
+max_concurrent_threads_per_session = 3

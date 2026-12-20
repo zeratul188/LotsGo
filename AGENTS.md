@@ -76,6 +76,20 @@ Run checks that are proportional to the change. At minimum, run `npx tsc --noEmi
 7. Use the repository's concise commit prefixes where appropriate: `feat:`, `fixed:`, `refactor:`, `styles:`, or `data:`.
 8. For normal trunk-based work, commit and push to `dev` only when the user explicitly authorizes publishing. Do not create a feature branch or pull request unless requested.
 
+## Agent Collaboration
+
+- The main agent owns planning and integration. Do not spawn a separate planner: the normal team is the main agent plus `lotsgo_frontend` and `lotsgo_backend`, with `lotsgo_reviewer` added when needed (four agents total at most).
+- Handle small, cohesive changes directly. For features spanning UI and server/data work, delegate independent implementation to the frontend and backend agents. Use only one specialist when only one area needs work; do not fill every slot by default.
+- Before implementation, the main agent defines acceptance criteria, request/response shapes (including errors and nullable fields), shared types, persisted-data compatibility, and file ownership. Reuse existing contracts where possible. Record this agreement in the task instructions; do not create new abstractions just to divide work.
+- Give each agent a bounded task, owned files, dependencies, and expected validation. Assign one writer per file, including shared types, Redux slices, and feature helpers. Request ownership transfer through the main agent before editing another agent's files. Never revert another agent's changes.
+- `lotsgo_frontend` owns UX flows, React UI, responsive layouts, themes, accessibility, loading/error/empty states, and assigned client feature logic. `lotsgo_backend` owns API validation, authorization, integrations, Firebase, Redis, persistence, and assigned normalization logic.
+- Changes affecting existing stored data or authorization require an independent `lotsgo_reviewer` review of the actual diff and relevant callers. The reviewer reports findings without editing application files; implementation owners fix findings and the main agent verifies the integrated result.
+- For storage migrations or substantial data-processing redesigns, assign the reviewer a DB-specialist brief covering data shape, migration/backfill, rollback, normalization, transactions, queries, and cache consistency. The backend agent implements the agreed design. Review the resulting diff independently afterward; do not add a permanent fifth agent.
+- Subagents must not spawn additional agents unless the main agent explicitly assigns further delegation within the total limit. Wait for dependent work; parallelize only independent tasks. Release completed agent threads before replacing them.
+- Each specialist reports changed files or findings, checks actually run, remaining risks, and contract deviations. The main agent resolves disagreements, inspects the combined diff, runs the required integrated checks, and reports the final outcome. Avoid simultaneous builds against the same workspace.
+- Agent definitions live in `.codex/agents/`; `.codex/config.toml` allows at most three subagent threads in addition to the main agent. Models and reasoning effort inherit the parent defaults. Instructions such as review-only behavior are workflow rules, not a separate sandbox or permission boundary.
+- This collaboration policy does not authorize commits, pushes, branches, PRs, production data migrations, or changes to permissions beyond the user's existing authorization.
+
 ## Completion Checklist
 
 - Existing user changes were preserved.
