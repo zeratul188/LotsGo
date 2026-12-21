@@ -302,7 +302,13 @@ function WeeklyContentCell({
     compactGold: boolean;
 }) {
     if (!content || checklistIndex < 0 || content.items.length === 0) {
-        return <div className="flex h-full min-h-20 items-center justify-center bg-default-200/70 px-2 text-center text-[11px] text-default-400 dark:bg-white/[0.10]">콘텐츠 없음</div>;
+        return (
+            <div className="flex h-full min-h-20 items-center justify-center bg-default-200/70 text-default-300 dark:bg-white/[0.10] dark:text-white/25">
+                <svg width="35" height="35" viewBox="0 0 50 50" fill="none" stroke="currentColor" strokeWidth="1.5" role="img" aria-label="콘텐츠 없음">
+                    <path d="M4 4 46 46M46 4 4 46"/>
+                </svg>
+            </div>
+        );
     }
 
     const character = checklist[characterIndex];
