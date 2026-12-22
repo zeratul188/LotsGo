@@ -44,7 +44,6 @@ export const guideCategories: GuideCategory[] = [
             { label: '레이드 자동 등록', href: '/about/checklist/auto-registration' },
             { label: '레이드 자동 체크', href: '/about/checklist/auto-check' },
             { label: '골드 및 부수입', href: '/about/checklist/gold' },
-            { label: '큐브 관리', href: '/about/checklist/cube' },
         ],
     },
     {

@@ -1,10 +1,9 @@
 'use client'
 import { ChecklistStatue, useChecklistForm, ChecklistComponent, ChecklistModal, RemainChecklistComponent, FilterComponent, SettingButton } from "./ui/ChecklistForm"
 import BossInfoModal from "./ui/BossInfoModal"
-import { CubeDetailComponent } from "./ui/CubeComponents"
 import { useSelector } from "react-redux";
 import { LoadingComponent } from "../UtilsCompnents";
-import { checkLogin, getBosses, getCubes, handleResetChecklist, loadChecklist, settingFilter } from "./lib/checklistFeat";
+import { checkLogin, getBosses, handleResetChecklist, loadChecklist, settingFilter } from "./lib/checklistFeat";
 import { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import { AppDispatch, RootState } from "../store/store";
@@ -18,9 +17,7 @@ import Script from "next/script";
 import NotLoginedComponent from "./ui/NotLoginComponent";
 import iChecklist from '@/data/checklist/data.json';
 import iBosses from '@/data/bosses/data.json';
-import iCubes from '@/data/cubes/data.json';
 import { Boss } from "../api/checklist/boss/route";
-import { Cube } from "../api/checklist/cube/route";
 import FixedLineAd from "../ad/FixedLineAd";
 import { Settings } from "../api/setting/route";
 import { normalizeChecklist } from "./lib/normalizeChecklist";
@@ -67,9 +64,7 @@ export default function ChecklistClient() {
 
     const initialChecklist: CheckCharacter[] = normalizeChecklist(iChecklist);
     const initialBosses: Boss[] = iBosses;
-    const initialCubes: Cube[] = iCubes;
-
-    const checklistForm = useChecklistForm(initialBosses, initialCubes);
+    const checklistForm = useChecklistForm(initialBosses);
     const dispatch = useDispatch<AppDispatch>();
     const expedition: Character[] = useSelector((state: RootState) => state.login.user.expedition);
     const checklist: CheckCharacter[] = useSelector((state: RootState) => state.checklist.checklist);
@@ -98,12 +93,7 @@ export default function ChecklistClient() {
     const isLookupCollapsed = showCompactLookup && !isLookupExpanded;
     const isLookupContentCollapsed = showCompactLookup && !isLookupContentExpanded;
     const openRemainChecklist = () => {
-        checklistForm.setShowCubeDetail(false);
         checklistForm.setShowList(true);
-    };
-    const openCubeDetail = () => {
-        checklistForm.setShowList(false);
-        checklistForm.setShowCubeDetail(true);
     };
     const toggleBonusManagement = async () => {
         const stored = localStorage.getItem('userSettings');
@@ -201,7 +191,6 @@ export default function ChecklistClient() {
                 <CompactMenuButton icon="raid" label="전체 자동 등록" isDisabled={isAutoRegisteringRaids || checklistForm.isLoading || checklist.length === 0} onPress={() => void handleRaidAutoRegistration()}/>
                 <CompactMenuButton icon="info" label="콘텐츠 정보" onPress={() => setOpenBosses(true)}/>
                 <CompactMenuButton icon="remaining" label="남은 숙제" isSelected={checklistForm.isShowList} onPress={openRemainChecklist}/>
-                <CompactMenuButton icon="cube" label="큐브 현황" isSelected={checklistForm.isShowCubeDetail} onPress={openCubeDetail}/>
             </div>
             <FilterComponent
                 compactMenu
@@ -241,7 +230,6 @@ export default function ChecklistClient() {
                 <Button variant="light" size="sm" className={menuActionClass} startContent={<ChecklistMenuIcon name="raid"/>} isLoading={isAutoRegisteringRaids} isDisabled={checklistForm.isLoading || checklist.length === 0} onPress={() => handleRaidAutoRegistration()}>전체 자동 등록</Button>
                 <Button variant="light" size="sm" className={menuActionClass} startContent={<ChecklistMenuIcon name="info"/>} onPress={() => { onClose?.(); setOpenBosses(true); }}>콘텐츠 정보</Button>
                 <Button variant="light" size="sm" className={clsx(menuActionClass, checklistForm.isShowList && "bg-primary-50 text-primary-700 dark:bg-primary-500/15 dark:text-white")} startContent={<ChecklistMenuIcon name="remaining"/>} aria-pressed={checklistForm.isShowList} onPress={() => { onClose?.(); openRemainChecklist(); }}>남은 숙제</Button>
-                <Button variant="light" size="sm" className={clsx(menuActionClass, checklistForm.isShowCubeDetail && "bg-primary-50 text-primary-700 dark:bg-primary-500/15 dark:text-white")} startContent={<ChecklistMenuIcon name="cube"/>} aria-pressed={checklistForm.isShowCubeDetail} onPress={() => { onClose?.(); openCubeDetail(); }}>큐브 현황</Button>
             </ChecklistMenuSection>
             <FilterComponent
                 server={checklistForm.server}
@@ -354,13 +342,6 @@ export default function ChecklistClient() {
         if (!isCheckedToken) return;
         if (checkLogin()) {
             checklistForm.setLogined(true);
-            getCubes()
-                .then((cubeData) => {
-                    checklistForm.setCubes(cubeData);
-                })
-                .catch(() => {
-                    checklistForm.setCubes(initialCubes);
-                });
         }
         const loadSettings = async () => {
             const settingLocal = localStorage.getItem('userSettings');
@@ -423,8 +404,7 @@ export default function ChecklistClient() {
         return (
             <NotLoginedComponent 
                 initialChecklist={initialChecklist} 
-                initialBosses={initialBosses}
-                initialCubes={initialCubes}/>
+                initialBosses={initialBosses}/>
         )
     }
 
@@ -601,7 +581,6 @@ export default function ChecklistClient() {
                                 checklist={checklist}
                                 server={checklistForm.server}
                                 bosses={checklistForm.bosses}
-                                cubes={checklistForm.cubes}
                                 dispatch={dispatch}
                                 onOpen={checklistForm.onOpen}
                                 setModalData={checklistForm.setModalData}
@@ -638,14 +617,6 @@ export default function ChecklistClient() {
                                     <ModalHeader className="sr-only">남은 숙제 현황</ModalHeader>
                                     <ModalBody className="p-0">
                                         <RemainChecklistComponent checklist={checklist} bosses={checklistForm.bosses} inModal/>
-                                    </ModalBody>
-                                </ModalContent>
-                            </Modal>
-                            <Modal isOpen={checklistForm.isShowCubeDetail} onOpenChange={checklistForm.setShowCubeDetail} placement="center" scrollBehavior="inside" classNames={{ base: "max-h-[calc(100dvh-24px)] max-w-[min(1180px,calc(100vw-24px))] border border-default-200 bg-white dark:border-white/10 dark:bg-[#171717]" }}>
-                                <ModalContent>
-                                    <ModalHeader className="sr-only">큐브 전체 현황</ModalHeader>
-                                    <ModalBody className="p-0">
-                                        <CubeDetailComponent checklist={checklist} cubes={checklistForm.cubes} inModal/>
                                     </ModalBody>
                                 </ModalContent>
                             </Modal>

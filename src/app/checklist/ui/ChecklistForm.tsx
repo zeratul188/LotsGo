@@ -25,7 +25,6 @@ import {
     Input,
     Textarea,
     CardFooter,
-    Accordion, AccordionItem,
     Dropdown, DropdownTrigger, DropdownMenu, DropdownItem,
     Popover,
     PopoverTrigger,
@@ -48,7 +47,6 @@ import {
     getAllCountChecklist, 
     getAllCountChecklistByGold, 
     getAllCountChecklistByStage, 
-    getAllCubeCount, 
     getAllGoldCharacter, 
     getAllGolds, 
     buildWeekChecklistItems,
@@ -95,7 +93,6 @@ import {
     handleRemoveCharacter, 
     handleRemoveDayList, 
     handleRemoveWeekList, 
-    handleResetCube, 
     handleReorderContent,
     handleSelectAccount, 
     handleUpdateMemo,
@@ -137,7 +134,6 @@ import clsx from "clsx";
 import { AppDispatch } from "../../store/store";
 import AddIcon from "../../icons/AddIcon";
 import DeleteIcon from "../../icons/DeleteIcon";
-import { Cube } from "../../api/checklist/cube/route";
 import { MAX_CHARACTER_COUNT } from "@/utiils/constants";
 import {
   DragDropContext,
@@ -162,10 +158,6 @@ import OtherGoldOverviewTable from "./OtherGoldOverviewTable";
 import {
     getOtherGoldTotal
 } from "../lib/otherGold";
-import {
-    CubeCountComponent,
-    CubeStatueComponent
-} from "./CubeComponents";
 
 type ReorderEntry<T> = {
     id: string,
@@ -323,7 +315,7 @@ export type ModalData = {
     characterIndex: number,
     type: string
 }
-export function useChecklistForm(initialBosses: Boss[] = [], initialCubes: Cube[] = []) {
+export function useChecklistForm(initialBosses: Boss[] = []) {
     const [isLoading, setLoading] = useState(true);
     const [bosses, setBosses] = useState<Boss[]>(initialBosses);
     const [server, setServer] = useState('전체');
@@ -332,11 +324,9 @@ export function useChecklistForm(initialBosses: Boss[] = [], initialCubes: Cube[
         characterIndex: -1,
         type: 'null'
     });
-    const [cubes, setCubes] = useState<Cube[]>(initialCubes);
     const [life, setLife] = useState(0);
     const [max, setMax] = useState(0);
     const [isBlessing, setBlessing] = useState(false);
-    const [isShowCubeDetail, setShowCubeDetail] = useState(false);
     const [isShowList, setShowList] = useState(false);
     const [isLogined, setLogined] = useState(false);
     const [biweekly, setBiweekly] = useState(0);
@@ -362,11 +352,9 @@ export function useChecklistForm(initialBosses: Boss[] = [], initialCubes: Cube[
         server, setServer,
         isOpen, onOpen, onOpenChange,
         modalData, setModalData,
-        cubes, setCubes,
         life, setLife,
         isBlessing, setBlessing,
         max, setMax,
-        isShowCubeDetail, setShowCubeDetail,
         isLogined, setLogined,
         isShowList, setShowList,
         biweekly, setBiweekly,
@@ -1454,7 +1442,6 @@ type ChecklistProps = {
     checklist: CheckCharacter[],
     server: string,
     bosses: Boss[],
-    cubes: Cube[],
     dispatch: AppDispatch,
     onOpen: () => void,
     setModalData: SetStateFn<ModalData>,
@@ -1481,7 +1468,6 @@ export function ChecklistComponent({
     checklist, 
     server, 
     bosses, 
-    cubes, 
     dispatch, 
     onOpen, 
     setModalData, 
@@ -1503,7 +1489,6 @@ export function ChecklistComponent({
     isAutoRegisteringRaids,
     onRaidAutoRegistration
 }: ChecklistProps) {
-    const [inputCubeControl, setInputCubeControl] = useState<{ [nickname: string]: number }>({});
     const [isBonusMode, setBonusMode] = useState<{ [nickname: string]: boolean }>({});
     const isMobile = useMobileQuery();
     const cardWidth = isHideDayContent ? 330 : 560;
@@ -2204,42 +2189,6 @@ export function ChecklistComponent({
                                         <Divider/>
                                     </>
                                 )}
-                                <Accordion>
-                                    <AccordionItem key="0" title={<span className="flex gap-2 items-center cursor-pointer">
-                                        <img 
-                                            src="/icons/cube.png" 
-                                            alt="cubeicon"
-                                            className="w-[18px] h-[18px]"/>
-                                        <span>큐브 - 총합 {getAllCubeCount(character)}장</span>
-                                    </span>}>
-                                    <div>
-                                        <NumberInput
-                                            fullWidth
-                                            label="큐브 증감량"
-                                            labelPlacement="outside"
-                                            placeholder="0 ~ 999"
-                                            maxValue={999}
-                                            size="sm"
-                                            value={inputCubeControl[character.nickname] ?? 0}
-                                            onValueChange={(value: number) => {
-                                                setInputCubeControl(prev => ({...prev, [character.nickname]: value}));
-                                            }}/>
-                                        <Tabs fullWidth aria-label="cube-tabs" className="mt-2">
-                                            <Tab key="setting" title="개수">
-                                                <CubeCountComponent 
-                                                    checklist={checklist} 
-                                                    character={character} 
-                                                    cubes={cubes} 
-                                                    dispatch={dispatch}
-                                                    count={inputCubeControl[character.nickname]}/>
-                                            </Tab>
-                                            <Tab key="statue" title="보상">
-                                                <CubeStatueComponent character={character} cubes={cubes}/>
-                                            </Tab>
-                                        </Tabs>
-                                    </div>
-                                    </AccordionItem>
-                                </Accordion>
                             </div>
                         </CardFooter>
                     </Card>
@@ -2643,19 +2592,6 @@ export function SettingButton({
                         onPress={async () => {
                             await onRaidAutoRegistration(checklist[characterIndex].nickname);
                         }}>레이드 자동 등록</DropdownItem>
-                    <DropdownItem 
-                        key="reset-cube"
-                        startContent={
-                            <img 
-                                src="/icons/cube.png" 
-                                alt="cubeicon"
-                                className="w-[16px] h-[16px]"/>
-                        }
-                        onPress={async () => {
-                            if (confirm('큐브 데이터를 삭제하시겠습니까? 한번 삭제한 데이터를 복구하실 수 없습니다.')) {
-                                await handleResetCube(checklist, characterIndex, dispatch);
-                            }
-                        }}>큐브 초기화</DropdownItem>
                     <DropdownItem 
                         key="delete"
                         color="danger"
@@ -4163,7 +4099,7 @@ export function NotLoginedComponent() {
                 <p className="mt-4 sm:mt-8 text-center">
                     이 페이지는 로스트아크 캐릭터의 숙제 진행 상황을 시각화하여 확인할 수 있는 기능을 제공합니다.<br/>
                     로그인하시면 직접 사용하는 캐릭터 정보를 기반으로 자동으로 데이터를 조회하고,<br/>
-                    주간 골드 수급, 큐브, 레이드, 생활 등 콘텐츠를 편리하게 확인할 수 있습니다.<br/>
+                    주간 골드 수급, 레이드, 생활 등 콘텐츠를 편리하게 확인할 수 있습니다.<br/>
                     로스트아크의 반복 콘텐츠를 효율적으로 정리하고 싶다면 지금 로그인해보세요.
                 </p>
                 <Button
@@ -4433,8 +4369,6 @@ export function NotLoginedComponent() {
                         <p>선택한 서버 기준으로 캐릭터들을 구분하고 한눈에 볼 수 있는 인터페이스를 제공합니다.</p>
                         <li className="font-bold">💰 골드 수급량 추적 기능</li>
                         <p>주간 골드 수급 목표 대비 현재 달성률을 자동 계산하여 보여줍니다.</p>
-                        <li className="font-bold">💎 큐브 관리</li>
-                        <p>단순 콘텐츠 외에도 큐브의 개수를 기록할 수 있으며, 가지고 있는 큐브가 몇개의 보석을 얻을 수 있는지 확인할 수 있습니다.</p>
                     </ul>
                 </div>
             </div>

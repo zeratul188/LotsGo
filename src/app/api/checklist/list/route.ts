@@ -283,14 +283,6 @@ export async function POST(req: NextRequest) {
                 await updateDoc(docRef, { checklist: storedUpdatedChecklist });
                 return NextResponse.json({ message: 'Content order saved.' }, { status: 200 });
             }
-            case 'edit-cube':
-                characterIndex = body.characterIndex;
-                const cubelist = body.cubelist;
-                updatedChecklist[characterIndex].cubelist = cubelist;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
-                return NextResponse.json({ message: '데이터 삭제 또는 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'check-gold':
                 characterIndex = body.characterIndex;
                 const isGold = body.isGold;
@@ -316,13 +308,6 @@ export async function POST(req: NextRequest) {
                 characterIndex = body.characterIndex;
                 const otherGold = body.otherGold;
                 updatedChecklist[characterIndex].otherGold = otherGold;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
-                return NextResponse.json({ message: '데이터 수정이 정상적으로 처리도었습니다.' }, { status: 200 });
-            case 'reset-cube':
-                characterIndex = body.characterIndex;
-                updatedChecklist[characterIndex].cubelist = [];
                 await updateDoc(docRef, {
                     checklist: updatedChecklist
                 });

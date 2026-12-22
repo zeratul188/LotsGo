@@ -2,7 +2,6 @@ import { useState } from "react"
 import { CheckCharacter } from "../../store/checklistSlice"
 import { SetStateFn, useMobileQuery } from "@/utiils/utils"
 import { 
-    Accordion, AccordionItem, 
     addToast, 
     Button,
     Card, CardBody, CardFooter, CardHeader, 
@@ -22,14 +21,12 @@ import {
     Tooltip 
 } from "@heroui/react"
 import { Boss } from "../../api/checklist/boss/route";
-import { DayValue, getAllBoundGold, getAllContentGold, getAllContentOtherGold, getAllCountChecklist, getAllCubeCount, getAllGoldCharacter, getAllGolds, getBackground50ByStage, getBackgroundByStage, getBorderByStage, getCompleteBoundGoldCharacter, getCompleteChecklist, getCompleteGoldCharacter, getCompleteSharedGoldCharacter, getCountCube, getCubeList, getDayName, getDiffByContent, getHaveBoundGolds, getHaveGolds, getHaveSharedGolds, getIndexByNickname, getMaxRestValue, getSimpleBossName, getTypeDayValue, isCheckHomework, printDifficulty } from "../lib/checklistFeat";
-import { RemainChecklistComponent, SelectServer } from "./ChecklistForm";
-import { CubeDetailComponent, CubeStatueComponent } from "./CubeComponents";
+import { DayValue, getAllBoundGold, getAllContentGold, getAllContentOtherGold, getAllCountChecklist, getAllGoldCharacter, getAllGolds, getBackground50ByStage, getBackgroundByStage, getBorderByStage, getCompleteBoundGoldCharacter, getCompleteChecklist, getCompleteGoldCharacter, getCompleteSharedGoldCharacter, getDayName, getDiffByContent, getHaveBoundGolds, getHaveGolds, getHaveSharedGolds, getIndexByNickname, getMaxRestValue, getSimpleBossName, getTypeDayValue, isCheckHomework, printDifficulty } from "../lib/checklistFeat";
+import { SelectServer } from "./ChecklistForm";
 import clsx from "clsx";
-import { Cube } from "../../api/checklist/cube/route";
 import { SettingIcon } from "../../icons/SettingIcon";
 import DeleteIcon from "../../icons/DeleteIcon";
-import { handleControlCube, handleSetOtherGold, handleWeekContent, handleWeekStage, useOnClickCheckGold, useOnClickDayCheck } from "../lib/testFeat";
+import { handleSetOtherGold, handleWeekContent, handleWeekStage, useOnClickCheckGold, useOnClickDayCheck } from "../lib/testFeat";
 import AddIcon from "../../icons/AddIcon";
 import React from "react";
 import JobAvatar from "@/Icons/JobAvatar";
@@ -323,21 +320,6 @@ function SettingButton({ size, checklist, setChecklist, characterIndex}: Setting
                     }
                     onPress={onClickCheckGold}>{checklist[characterIndex].isGold ? "골드 지정 해제" : "골드 지정"}</DropdownItem>
                 <DropdownItem 
-                    key="reset-cube"
-                    startContent={
-                        <img
-                            src="/icons/cube.png" 
-                            alt="cubeicon"
-                            className="w-[18px] h-[18px]"/>
-                    }
-                    onPress={async () => {
-                        addToast({
-                            title: "이용 불가",
-                            description: `테스트 계정에서는 이용할 수 없습니다.`,
-                            color: "warning"
-                        });
-                    }}>큐브 초기화</DropdownItem>
-                <DropdownItem 
                     key="delete"
                     color="danger"
                     className="text-danger"
@@ -424,63 +406,12 @@ function RestComponent({ restValue, type }: RestComponentProps) {
     )
 }
 
-// 큐브 관리 컴포넌트
-type CubeCountComponentProps = {
-    character: CheckCharacter,
-    checklist: CheckCharacter[],
-    setChecklist: SetStateFn<CheckCharacter[]>,
-    index: number,
-    cubes: Cube[]
-}
-function CubeCountComponent({ character, checklist, setChecklist, index, cubes }: CubeCountComponentProps) {
-    return (
-        <Table removeWrapper>
-            <TableHeader>
-                <TableColumn>큐브명</TableColumn>
-                <TableColumn>개수</TableColumn>
-                <TableColumn className="w-[10px]">관리</TableColumn>
-            </TableHeader>
-            <TableBody>
-                {getCubeList(character.level, cubes).map((cube, idx) => (
-                    <TableRow key={idx}>
-                        <TableCell>{cube.name}</TableCell>
-                        <TableCell>{getCountCube(character.cubelist, cube.id).toLocaleString()}장</TableCell>
-                        <TableCell>
-                            <div className="flex gap-2">
-                                <Button
-                                    size="sm"
-                                    variant="flat"
-                                    color="danger"
-                                    isDisabled={getCountCube(character.cubelist, cube.id) <= 0}
-                                    className="w-8 h-8 min-w-0 min-h-0 p-0 text-sm"
-                                    onPress={() => {
-                                        handleControlCube(checklist, setChecklist, index, cube.id, false);
-                                    }}>-</Button>
-                                <Button
-                                    size="sm"
-                                    variant="flat"
-                                    color="success"
-                                    isDisabled={getCountCube(character.cubelist, cube.id) >= 9999}
-                                    className="w-8 h-8 min-w-0 min-h-0 p-0 text-sm"
-                                    onPress={() => {
-                                        handleControlCube(checklist, setChecklist, index, cube.id, true);
-                                    }}>+</Button>
-                            </div>
-                        </TableCell>
-                    </TableRow>
-                ))}
-            </TableBody>
-        </Table>
-    )
-}
-
 // 숙제 컴포넌트
 type ChecklistComponentProps = {
     checklist: CheckCharacter[],
     setChecklist: SetStateFn<CheckCharacter[]>,
     server: string,
     bosses: Boss[],
-    cubes: Cube[]
 }
 
 function CharacterMemoPreview({ memo }: { memo?: string }) {
@@ -500,7 +431,7 @@ function CharacterMemoPreview({ memo }: { memo?: string }) {
     );
 }
 
-function ChecklistComponent({ checklist, setChecklist, server, bosses, cubes }: ChecklistComponentProps) {
+function ChecklistComponent({ checklist, setChecklist, server, bosses }: ChecklistComponentProps) {
     const [inputOtherGold, setInputOtherGold] = useState<{ [nickname: string]: number }>({});
     return (
         <div className="w-full min-[541px]:w-[max-content] mt-5 grid grid-cols-1 min-[1137px]:grid-cols-2 min-[1713px]:grid-cols-3 min-[2289px]:grid-cols-4 min-[2865px]:grid-cols-5 min-[3441px]:grid-cols-6 gap-4 mx-auto">
@@ -763,26 +694,6 @@ function ChecklistComponent({ checklist, setChecklist, server, bosses, cubes }: 
                                     </span>
                                 </div>
                                 <Divider/>
-                                <Accordion>
-                                    <AccordionItem key="0" title={<span className="flex gap-2 items-center cursor-pointer">
-                                        <img 
-                                            src="/icons/cube.png" 
-                                            alt="cubeicon"
-                                            className="w-[18px] h-[18px]"/>
-                                        <span>큐브 - 총합 {getAllCubeCount(character)}장</span>
-                                    </span>}>
-                                    <div>
-                                        <Tabs fullWidth aria-label="cube-tabs">
-                                            <Tab key="setting" title="개수">
-                                                <CubeCountComponent checklist={checklist} character={character} cubes={cubes} setChecklist={setChecklist} index={index}/>
-                                            </Tab>
-                                            <Tab key="statue" title="보상">
-                                                <CubeStatueComponent character={character} cubes={cubes}/>
-                                            </Tab>
-                                        </Tabs>
-                                    </div>
-                                    </AccordionItem>
-                                </Accordion>
                             </div>
                         </CardFooter>
                     </Card>
@@ -796,14 +707,11 @@ function ChecklistComponent({ checklist, setChecklist, server, bosses, cubes }: 
 type NotLoginedComponentProps = {
     initialChecklist: CheckCharacter[],
     initialBosses: Boss[],
-    initialCubes: Cube[]
 }
-export default function NotLoginedComponent({ initialChecklist, initialBosses, initialCubes }: NotLoginedComponentProps) {
+export default function NotLoginedComponent({ initialChecklist, initialBosses }: NotLoginedComponentProps) {
     const isMobile = useMobileQuery();
     const [checklist, setChecklist] = useState<CheckCharacter[]>(initialChecklist);
     const [server, setServer] = useState('전체');
-    const [isShowList, setShowList] = useState(false);
-    const [isShowCubeDetail, setShowCubeDetail] = useState(false);
     return (
         <div className="min-h-[calc(100vh-65px)] p-5 w-full relative">
             <div className="w-full max-w-[1280px] mx-auto">
@@ -814,7 +722,7 @@ export default function NotLoginedComponent({ initialChecklist, initialBosses, i
                     <section className="mt-5 overflow-hidden rounded-2xl border border-gray-200/80 bg-white shadow-sm dark:border-white/10 dark:bg-[#171717]">
                         <div className="flex flex-col gap-1 border-b border-gray-200/80 px-4 py-4 sm:px-5 dark:border-white/10">
                             <h2 className="text-lg font-semibold">숙제 조회 설정</h2>
-                            <p className="text-sm fadedtext">테스트 데이터의 서버와 큐브 현황을 확인하세요.</p>
+                            <p className="text-sm fadedtext">테스트 데이터의 서버와 숙제 현황을 확인하세요.</p>
                         </div>
                         <div className="p-4 sm:p-5">
                             <SelectServer 
@@ -822,40 +730,12 @@ export default function NotLoginedComponent({ initialChecklist, initialBosses, i
                                 server={server}
                                 setServer={setServer}/>
                         </div>
-                        <div className="flex flex-col gap-3 border-t border-gray-200/80 bg-gray-50/50 px-4 py-3 dark:border-white/10 dark:bg-white/[0.025] sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                            <div>
-                                <p className="text-sm font-semibold">정보 및 현황</p>
-                                <p className="text-xs fadedtext">테스트 계정에서 제공되는 현황을 확인합니다.</p>
-                            </div>
-                                <Button
-                                size="sm"
-                                radius="md"
-                                color="primary"
-                                variant={isShowCubeDetail ? 'flat' : 'bordered'}
-                                className="w-full font-medium sm:w-auto"
-                                onPress={() => {
-                                    setShowCubeDetail(!isShowCubeDetail);
-                                }}>
-                                큐브 현황 {isShowCubeDetail ? '닫기' : "보기"}
-                            </Button>
-                        </div>
                     </section>
-                    <div className={clsx(
-                        isShowList ? 'block' : 'hidden'
-                    )}>
-                        <RemainChecklistComponent checklist={checklist} bosses={initialBosses}/>
-                    </div>
-                    <div className={clsx(
-                        isShowCubeDetail ? 'block' : 'hidden'
-                    )}>
-                        <CubeDetailComponent checklist={checklist} cubes={initialCubes}/>
-                    </div>
                 </div>
                 <ChecklistComponent
                     bosses={initialBosses}
                     checklist={checklist}
                     setChecklist={setChecklist}
-                    cubes={initialCubes}
                     server={server}/>
             </div>
         </div>

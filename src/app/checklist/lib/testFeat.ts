@@ -143,24 +143,3 @@ export function handleSetOtherGold(
         }];
     setChecklist(updatedChecklist);
 }
-
-// 큐브 개수 조절
-export function handleControlCube(
-    checklist: CheckCharacter[],
-    setChecklist: SetStateFn<CheckCharacter[]>,
-    index: number,
-    cubeID: string,
-    isAdd: boolean
-) {
-    const updatedChecklist = structuredClone(checklist);
-    const findIndex = updatedChecklist[index].cubelist.findIndex(item => item.id === cubeID);
-    if (findIndex !== -1) {
-        updatedChecklist[index].cubelist[findIndex].count += isAdd ? 1 : updatedChecklist[index].cubelist[findIndex].count <= 0 ? 0 : -1;
-    } else {
-        updatedChecklist[index].cubelist.push({
-            id: cubeID,
-            count: isAdd ? 1 : 0
-        });
-    }
-    setChecklist(updatedChecklist);
-}

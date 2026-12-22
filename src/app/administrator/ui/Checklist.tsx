@@ -1,6 +1,5 @@
 'use client'
 import { 
-    Tabs, Tab, 
     Card, CardBody, CardFooter, 
     Button,
     Modal, ModalContent, ModalHeader, ModalBody, ModalFooter, useDisclosure,
@@ -12,9 +11,9 @@ import {
     CardHeader,
     Table, TableHeader, TableColumn, TableBody, TableRow, TableCell
  } from "@heroui/react";
-import { ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { EmptyComponent, LoadingComponent } from "../../UtilsCompnents";
-import type { Difficulty, Boss, Cube } from "../model/types";
+import type { Difficulty, Boss } from "../model/types";
 import { 
     useClearData, 
     useInputHandlers, 
@@ -26,13 +25,6 @@ import {
     onClickRemove, 
     loadBoss
 } from "../lib/bossFeat";
-import { handleRemoveCube, loadCubes, useOnAddCube } from "../lib/CubeFeat";
-
-type TabMenu = {
-    key: string,
-    title: string,
-    component: ReactNode
-}
 
 const fieldClassNames = {
     inputWrapper: "border-default-200 bg-default-50 shadow-none data-[hover=true]:border-primary/50 dark:border-white/10 dark:bg-white/[0.04]",
@@ -51,124 +43,6 @@ const tableClassNames = {
     th: "bg-default-100 text-xs font-bold text-default-500 dark:bg-white/[0.06]",
     td: "border-b border-default-100 py-3 text-sm last:border-b-0 dark:border-white/[0.06]"
 };
-
-// 숙제 관리 - 큐브 관리 컴포넌트
-function CubeComponent() {
-    const [cubes, setCubes] = useState<Cube[]>([]);
-    const [isLoading, setLoading] = useState(true);
-    const [inputName, setInputName] = useState('');
-    const [inputLevel, setInputLevel] = useState(0);
-    const [inputTier, setInputTier] = useState(0);
-    const [inputReward, setInputReward] = useState(0);
-
-    const onClickAddCube = useOnAddCube(inputName, inputLevel, inputTier, inputReward, cubes, setCubes, setInputName, setInputLevel, setInputTier, setInputReward);
-
-    useEffect(() => {
-        const fetchCube = async () => {
-            await loadCubes(setCubes, setLoading);
-        }
-        fetchCube();
-    }, []);
-
-    return (
-        <div className="w-full">
-            {isLoading ? <LoadingComponent heightStyle={'h-[calc(100vh-105px)]'}/> : (
-                <div className="w-full min-h-[calc(100vh-180px)]">
-                    <section className="rounded-2xl border border-default-200 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-[#171717] sm:p-5">
-                        <div className="mb-4">
-                            <h2 className="text-lg font-bold">큐브 데이터 추가</h2>
-                            <p className="mt-1 text-sm text-default-500">큐브 단계별 권장 레벨과 보상 정보를 등록합니다.</p>
-                        </div>
-                    <div className="grid w-full gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_.7fr_1.2fr_auto] xl:items-end">
-                        <Input
-                            isRequired
-                            label="큐브 명"
-                            placeholder="ex) 제 1 해금"
-                            value={inputName}
-                            onValueChange={setInputName}
-                            radius="lg"
-                            variant="bordered"
-                            classNames={fieldClassNames}/>
-                        <NumberInput
-                            isRequired
-                            label="권장 아이템 레벨"
-                            placeholder="0 ~ 9999"
-                            minValue={0}
-                            maxValue={9999}
-                            step={5}
-                            value={inputLevel}
-                            onValueChange={setInputLevel}
-                            radius="lg"
-                            variant="bordered"
-                            classNames={fieldClassNames}/>
-                        <NumberInput
-                            isRequired
-                            label="티어"
-                            placeholder="1 ~ 4"
-                            minValue={0}
-                            maxValue={9}
-                            step={1}
-                            value={inputTier}
-                            onValueChange={setInputTier}
-                            radius="lg"
-                            variant="bordered"
-                            classNames={fieldClassNames}/>
-                        <NumberInput
-                            isRequired
-                            label="보상 (1레벨 보석 기준)"
-                            placeholder="0 ~ 9999"
-                            minValue={0}
-                            maxValue={9999}
-                            step={1}
-                            value={inputReward}
-                            onValueChange={setInputReward}
-                            radius="lg"
-                            variant="bordered"
-                            classNames={fieldClassNames}/>
-                        <Button
-                            color="primary"
-                            size="lg"
-                            radius="lg"
-                            className="h-14 w-full px-8 font-bold sm:col-span-2 xl:col-span-1"
-                            onPress={onClickAddCube}>추가</Button>
-                    </div>
-                    </section>
-                    <section className="mt-5 overflow-hidden rounded-2xl border border-default-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-[#171717] sm:p-5">
-                    <Table removeWrapper aria-label="큐브 데이터 목록" classNames={tableClassNames}>
-                        <TableHeader>
-                            <TableColumn>큐브명</TableColumn>
-                            <TableColumn>권장 아이템 레벨</TableColumn>
-                            <TableColumn>티어</TableColumn>
-                            <TableColumn>보상 (1레벨 보석)</TableColumn>
-                            <TableColumn>관리</TableColumn>
-                        </TableHeader>
-                        <TableBody emptyContent={"데이터가 존재하지 않습니다."}>
-                            {cubes.map((cube, index) => (
-                                <TableRow key={index}>
-                                    <TableCell>{cube.name}</TableCell>
-                                    <TableCell>{cube.level}</TableCell>
-                                    <TableCell>{cube.tier}</TableCell>
-                                    <TableCell>{cube.reward}</TableCell>
-                                    <TableCell>
-                                        <Button
-                                            size="sm"
-                                            color="danger"
-                                            variant="flat"
-                                            radius="lg"
-                                            onClick={async () => { 
-                                                await handleRemoveCube(index, cubes, setCubes)
-                                            }}>삭제</Button>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                    </section>
-                </div>
-            )}
-        </div>
-    )
-}
 
 // 숙제 관리 - 콘텐츠 관리 컴포넌트
 function BossComponent() {
@@ -502,40 +376,5 @@ function BossComponent() {
 
 // 숙제 관리 컴포넌트
 export default function Checklist() {
-    const menus: Array<TabMenu> = [
-        {
-            key: 'boss',
-            title: '콘텐츠 관리',
-            component: <BossComponent/>
-        },
-        {
-            key: 'cube',
-            title: '큐브 관리',
-            component: <CubeComponent/>
-        }
-    ]
-
-    return (
-        <div className="w-full">
-            <Tabs 
-                variant="solid"
-                color="primary"
-                aria-label="Checklist Options" 
-                radius="lg"
-                classNames={{
-                    base: "mb-4",
-                    tabList: "gap-1 rounded-xl border border-default-200 bg-default-100 p-1 dark:border-white/10 dark:bg-white/[0.05]",
-                    tab: "h-10 px-5",
-                    cursor: "bg-white shadow-sm dark:bg-white/10",
-                    tabContent: "font-bold text-default-500 group-data-[selected=true]:text-primary",
-                    panel: "w-full p-0"
-                }}>
-                {menus.map((menu: TabMenu) => (
-                    <Tab key={menu.key} title={menu.title}>
-                        {menu.component}
-                    </Tab>
-                ))}
-            </Tabs>
-        </div>
-    )
+    return <BossComponent/>;
 }

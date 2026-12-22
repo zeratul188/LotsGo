@@ -114,10 +114,6 @@ export type ReorderContent = {
     contentType: ReorderContentType,
     items: Checklist[] | OtherList[]
 }
-export type EditCube = {
-    characterIndex: number,
-    cublist: CubeList[]
-}
 export type CheckGold = {
     characterIndex: number,
     isGold: boolean
@@ -233,11 +229,6 @@ const checklistSlice = createSlice({
             const listIndex = action.payload.listIndex;
             state.checklist[characterIndex].daylist[listIndex] = action.payload.daylist;
         },
-        // 큐브 항목 수정
-        editCube(state, action: PayloadAction<EditCube>) {
-            const characterIndex = action.payload.characterIndex;
-            state.checklist[characterIndex].cubelist = action.payload.cublist;
-        },
         // 골드 지정
         checkGold(state, action: PayloadAction<CheckGold>) {
             const characterIndex = action.payload.characterIndex;
@@ -259,12 +250,6 @@ const checklistSlice = createSlice({
             character.otherGoldRecords = action.payload.records;
             character.otherGold = action.payload.records.reduce((sum, record) => sum + record.gold, 0);
         },
-        // 큐브 초기화
-        resetCube(state, action: PayloadAction<number>) {
-            const characterIndex = action.payload;
-            state.checklist[characterIndex].cubelist = [];
-        },
-        // 큐브 초기화
         updateAccount(state, action: PayloadAction<UpdateAccount>) {
             const characterIndex = action.payload.characterIndex;
             const account = action.payload.account;
@@ -318,12 +303,10 @@ export const {
     editDayList,
     reorderContent,
     checkDayList,
-    editCube,
     checkGold,
     removeCharacter,
     calculateOtherGold,
     updateOtherGoldRecords,
-    resetCube,
     updateAccount,
     updateMemo,
     updateParadisePower,

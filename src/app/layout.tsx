@@ -10,7 +10,7 @@ import { Analytics } from "@vercel/analytics/next"
 
 export const metadata: Metadata = {
   title: "로츠고 : 로스트아크 숙제 및 정보, 일정 관리",
-  description: "로스트아크 숙제 체크와 골드 수급을 한눈에! 캐릭터별 숙제, 레이드, 큐브 등 일일/주간 콘텐츠와 개인, 길드 일정을 편리하게 관리하세요.",
+  description: "로스트아크 숙제 체크와 골드 수급을 한눈에! 캐릭터별 숙제, 레이드 등 일일/주간 콘텐츠와 개인, 길드 일정을 편리하게 관리하세요.",
   icons: {
     icon: "/favicon.ico",
   }

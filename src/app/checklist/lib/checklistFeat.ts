@@ -1,19 +1,17 @@
 import { AppDispatch } from "../../store/store";
-import type { CheckCharacter, Checklist, ChecklistItem, CubeList, Day, FixedContentType, OtherList, ReorderContentType } from "../../store/checklistSlice";
+import type { CheckCharacter, Checklist, ChecklistItem, Day, FixedContentType, OtherList, ReorderContentType } from "../../store/checklistSlice";
 import { 
     calculateOtherGold,
     checkDayList, 
     checkGold, 
     checkWeek, 
     checkWeekList, 
-    editCube, 
     editDay, 
     editDayList, 
     editWeekList, 
     removeCharacter, 
     removeWeek, 
     reorderContent,
-    resetCube, 
     saveData, 
     saveRest, 
     updateAccount,
@@ -28,23 +26,10 @@ import { SetStateFn } from "@/utiils/utils";
 import { addToast, Selection } from "@heroui/react";
 import { Boss, Difficulty } from "../../api/checklist/boss/route";
 import { Character, LoginUser } from "../../store/loginSlice";
-import { Cube } from "../../api/checklist/cube/route";
-import { collection, getDocs } from "firebase/firestore";
-import { firestore } from "@/utiils/firebase";
 import { decrypt } from "@/utiils/crypto";
 import { ChecklistData, ChecklistDataDifficulty, getLevelByContent } from "../../home/lib/checklistFeat";
 import { ControlStage, OtherGoldIconType, OtherGoldRecord } from "../model/types";
 import { getOtherGoldTotal } from "./otherGold";
-
-export {
-    getColumnsByCubeTiers,
-    getCubeCountByCharacter,
-    getCubeCountByChecklist,
-    getCubeStatues,
-    getGemCountByCharacter,
-    getGemCountByChecklist
-} from "./cubeCalculations";
-export type { CubeStatue } from "./cubeCalculations";
 
 const secretKey = process.env.NEXT_PUBLIC_SECRET_KEY ? process.env.NEXT_PUBLIC_SECRET_KEY : 'null';
 
@@ -359,20 +344,6 @@ export async function getBosses(): Promise<Boss[]> {
     const response = await fetch('/api/checklist/boss', { cache: 'no-store' });
     if (!response.ok) throw new Error('보스 데이터를 불러오지 못했습니다.');
     return await response.json();
-}
-
-// 큐브 정보 가져오는 함수
-export async function getCubes(): Promise<Cube[]> {
-    const snapshot = await getDocs(collection(firestore, 'cube'));
-    const cubes: Cube[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        name: doc.data().name,
-        level: Number(doc.data().level),
-        tier: doc.data().tier ? Number(doc.data().tier) : 0,
-        reward: doc.data().reward ? Number(doc.data().reward) : 0
-    }));
-    cubes.sort((a, b) => a.level - b.level);
-    return cubes;
 }
 
 // 숙제 완료한 관문 수 반환 함수
@@ -1837,94 +1808,6 @@ export function isCheckBiweeklyContent(
     return isIncludes;
 }
 
-// 큐브 총합 반환 함수
-export function getAllCubeCount(
-    character: CheckCharacter
-): number {
-    let sum = 0;
-    for (const cube of character.cubelist) {
-        sum += cube.count;
-    }
-    return sum;
-}
-
-// 캐릭터 레벨에 맞는 큐브 리스트 반환 함수
-export function getCubeList(level: number, cubes: Cube[]): Cube[] {
-    const returnCubes: Cube[] = [];
-    for (const cube of cubes) {
-        if (cube.level <= level) {
-            returnCubes.push(cube);
-        }
-    }
-    return returnCubes;
-}
-
-// 해당 큐브의 보유 중인 큐브 개수 반환 함수
-export function getCountCube(cubelist: CubeList[], cubeID: string): number {
-    const item: CubeList | undefined = cubelist.find(item => item.id === cubeID);
-    if (item) {
-        return item.count;
-    } else {
-        return 0;
-    }
-}
-
-// 큐브 개수 조절
-export async function handleControlCube(
-    checklist: CheckCharacter[],
-    characterIndex: number,
-    cubeID: string,
-    dispatch: AppDispatch,
-    isAdd: boolean,
-    count: number
-) {
-    const userStr = sessionStorage.getItem('user');
-    const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
-    const id = storedUser ? storedUser.id : '';
-    const cubelist = checklist[characterIndex].cubelist.map(item => ({ ...item }));
-    const prevCubelist = checklist[characterIndex].cubelist.map(item => ({ ...item }));
-    const findIndex = cubelist.findIndex(item => item.id === cubeID);
-    const value = isNaN(count) ? 1 : count;
-    if (findIndex !== -1) {
-        cubelist[findIndex].count += isAdd ? value : cubelist[findIndex].count <= 0 ? 0 : (value * -1);
-        if (cubelist[findIndex].count < 0) {
-            cubelist[findIndex].count = 0;
-        }
-    } else {
-        cubelist.push({
-            id: cubeID,
-            count: isAdd ? value : 0
-        });
-    }
-    dispatch(editCube({
-        characterIndex: characterIndex,
-        cublist: cubelist
-    }));
-    const editRes = await fetch(`/api/checklist/list`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            id: id,
-            checklist: checklist,
-            type: 'edit-cube',
-            characterIndex: characterIndex,
-            cubelist: cubelist
-        })
-    });
-    if (!editRes.ok) {
-        addToast({
-            title: "데이터 로드 오류 (콘텐츠)",
-            description: `데이터를 가져오는데 문제가 발생하였습니다.`,
-            color: "danger"
-        });
-        dispatch(editCube({
-            characterIndex: characterIndex,
-            cublist: prevCubelist
-        }));
-        return;
-    }
-}
-
 // 골드 획득 지정 여부 함수
 export async function handleCheckGold(
     checklist: CheckCharacter[],
@@ -2783,35 +2666,6 @@ export function getAllContentOtherGold(bosses: Boss[], checklist: CheckCharacter
         sumGold += getOtherGoldTotal(character);
     }
     return sumGold
-}
-
-// 큐브 초기화
-export async function handleResetCube(
-    checklist: CheckCharacter[],
-    characterIndex: number,
-    dispatch: AppDispatch
-) {
-    const userStr = sessionStorage.getItem('user');
-    const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
-    const id = storedUser ? storedUser.id : '';
-    dispatch(resetCube(characterIndex));
-    const editRes = await fetch(`/api/checklist/list`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            id: id,
-            checklist: checklist,
-            type: 'reset-cube',
-            characterIndex: characterIndex
-        })
-    });
-    if (!editRes.ok) {
-        addToast({
-            title: "데이터 로드 오류 (콘텐츠)",
-            description: `데이터를 가져오는데 문제가 발생하였습니다.`,
-            color: "danger"
-        });
-    }
 }
 
 // 남은 숙제 데이터 불러오기
