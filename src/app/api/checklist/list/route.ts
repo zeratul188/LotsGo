@@ -1,5 +1,5 @@
 import { normalizeChecklist } from "@/app/checklist/lib/normalizeChecklist";
-import { stripCubeFields } from "@/app/checklist/lib/stripCubeFields";
+import { selectChecklistCharacterFields } from "@/app/checklist/lib/selectChecklistCharacterFields";
 import { CheckCharacter, Day } from "@/app/store/checklistSlice";
 import { firestore } from "@/utiils/firebase";
 import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
@@ -41,9 +41,9 @@ export async function POST(req: NextRequest) {
 
         const targetDoc = snapshot.docs[0];
         const docRef = doc(firestore, "members", targetDoc.id);
-        const checklist = stripCubeFields(body.checklist);
+        const checklist = selectChecklistCharacterFields(body.checklist);
         const updatedChecklist = [...checklist];
-        const updateChecklist = (next: unknown) => updateDoc(docRef, { checklist: stripCubeFields(next) });
+        const updateChecklist = (next: unknown) => updateDoc(docRef, { checklist: selectChecklistCharacterFields(next) });
 
         let characterIndex = -1, checklistIndex = -1, listIndex = -1;
         
@@ -279,7 +279,7 @@ export async function POST(req: NextRequest) {
                 await updateChecklist(removedList);
                 return NextResponse.json({ message: '데이터 삭제가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'updated-checklist':
-                const newChecklist = stripCubeFields(body.newChecklist);
+                const newChecklist = selectChecklistCharacterFields(body.newChecklist);
                 await updateChecklist(newChecklist);
                 return NextResponse.json({ message: '데이터 삭제 또는 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'caculate-other-gold':

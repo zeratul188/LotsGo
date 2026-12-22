@@ -154,11 +154,8 @@ const checklistSlice = createSlice({
         // 데이터 저장
         saveData(state, action: PayloadAction<CheckCharacter[]>) {
             const newChecklist = (action.payload ?? []).map((charaacter: any) => {
-                const character = { ...charaacter };
-                delete character.cube;
-                delete character.cubelist;
                 return {
-                    ...character,
+                    ...charaacter,
                     memo: charaacter.memo ?? '',
                     paradisePower: Number.isFinite(charaacter.paradisePower) ? Math.max(0, Math.trunc(charaacter.paradisePower)) : 0,
                     hallsHourglassCheck: charaacter.hallsHourglassCheck ?? false,

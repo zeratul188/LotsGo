@@ -7,7 +7,7 @@ import {
 } from "@/app/checklist/lib/otherGold";
 import type { CheckCharacter } from "@/app/store/checklistSlice";
 import type { OtherGoldRecord } from "@/app/checklist/model/types";
-import { stripCubeFields } from "@/app/checklist/lib/stripCubeFields";
+import { selectChecklistCharacterFields } from "@/app/checklist/lib/selectChecklistCharacterFields";
 
 const JWT_SECRET = process.env.LOSTARK_JWT_SECRET!;
 const MAX_RECORDS_PER_CHARACTER = 200;
@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
                 otherGoldRecords: records,
                 otherGold: records.reduce((sum, record) => sum + record.gold, 0)
             };
-            transaction.update(memberRef, { checklist: stripCubeFields(storedChecklist) });
+            transaction.update(memberRef, { checklist: selectChecklistCharacterFields(storedChecklist) });
             responseRecords = records;
         });
 
