@@ -29,8 +29,6 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
     const body = await req.json();
     const id = body.id;
-    const checklist: CheckCharacter[] = body.checklist ?? [];
-    const updatedChecklist = [...checklist];
 
     try {
         const q = query(collection(firestore, 'members'), where("id", "==", id));
@@ -42,6 +40,9 @@ export async function POST(req: NextRequest) {
 
         const targetDoc = snapshot.docs[0];
         const docRef = doc(firestore, "members", targetDoc.id);
+        const storedChecklist = targetDoc.data().checklist;
+        const checklist = preserveStoredCubeFields(body.checklist, storedChecklist);
+        const updatedChecklist = [...checklist];
 
         let characterIndex = -1, checklistIndex = -1, listIndex = -1;
         
@@ -299,7 +300,7 @@ export async function POST(req: NextRequest) {
                 });
                 return NextResponse.json({ message: '데이터 삭제가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'updated-checklist':
-                const newChecklist = body.newChecklist;
+                const newChecklist = preserveStoredCubeFields(body.newChecklist, storedChecklist);
                 await updateDoc(docRef, {
                     checklist: newChecklist
                 });
@@ -327,6 +328,29 @@ export async function POST(req: NextRequest) {
         console.error(error);
         return NextResponse.json({ error: 'Failed load Database.' }, { status: 500 });
     }
+}
+
+type StoredCharacter = CheckCharacter & { cube?: unknown; cubelist?: unknown };
+
+function preserveStoredCubeFields(submitted: unknown, stored: unknown): CheckCharacter[] {
+    const storedByNickname = new Map<string, StoredCharacter>();
+    if (Array.isArray(stored)) {
+        for (const character of stored as StoredCharacter[]) {
+            if (typeof character?.nickname === 'string') storedByNickname.set(character.nickname, character);
+        }
+    }
+
+    if (!Array.isArray(submitted)) return [];
+    return (submitted as StoredCharacter[]).map((character) => {
+        const next = { ...character };
+        delete next.cube;
+        delete next.cubelist;
+
+        const previous = storedByNickname.get(character.nickname);
+        if (previous && Object.prototype.hasOwnProperty.call(previous, 'cube')) next.cube = previous.cube;
+        if (previous && Object.prototype.hasOwnProperty.call(previous, 'cubelist')) next.cubelist = previous.cubelist;
+        return next;
+    });
 }
 
 function findIndexByNickname(

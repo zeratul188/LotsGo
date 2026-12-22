@@ -31,10 +31,6 @@ export type ChecklistItem = {
     isBonus: boolean,
     isBiweekly: boolean
 }
-export type CubeList = {
-    id: string,
-    count: number
-}
 export type CheckCharacter = {
     nickname: string,
     memo?: string,
@@ -50,8 +46,6 @@ export type CheckCharacter = {
     daylist: OtherList[],
     checklist: Checklist[],
     weeklist: OtherList[],
-    cube: number,
-    cubelist: CubeList[],
     isGold: boolean,
     otherGold: number,
     otherGoldRecords: OtherGoldRecord[],
@@ -159,20 +153,24 @@ const checklistSlice = createSlice({
     reducers: {
         // 데이터 저장
         saveData(state, action: PayloadAction<CheckCharacter[]>) {
-            const newChecklist = (action.payload ?? []).map((charaacter: any) => ({
-                ...charaacter,
-                memo: charaacter.memo ?? '',
-                paradisePower: Number.isFinite(charaacter.paradisePower) ? Math.max(0, Math.trunc(charaacter.paradisePower)) : 0,
-                hallsHourglassCheck: charaacter.hallsHourglassCheck ?? false,
-                paradiseCheck: charaacter.paradiseCheck ?? false,
-                hallsHourglassVisible: charaacter.hallsHourglassVisible !== false,
-                paradiseVisible: charaacter.paradiseVisible !== false,
-                cubelist: charaacter.cubelist ?? [],
-                otherGoldRecords: normalizeOtherGoldRecords(charaacter.otherGoldRecords, charaacter.otherGold),
-                otherGold: normalizeOtherGoldRecords(charaacter.otherGoldRecords, charaacter.otherGold)
-                    .reduce((sum, record) => sum + record.gold, 0),
-                position: charaacter.position ?? 9999
-            }));
+            const newChecklist = (action.payload ?? []).map((charaacter: any) => {
+                const character = { ...charaacter };
+                delete character.cube;
+                delete character.cubelist;
+                return {
+                    ...character,
+                    memo: charaacter.memo ?? '',
+                    paradisePower: Number.isFinite(charaacter.paradisePower) ? Math.max(0, Math.trunc(charaacter.paradisePower)) : 0,
+                    hallsHourglassCheck: charaacter.hallsHourglassCheck ?? false,
+                    paradiseCheck: charaacter.paradiseCheck ?? false,
+                    hallsHourglassVisible: charaacter.hallsHourglassVisible !== false,
+                    paradiseVisible: charaacter.paradiseVisible !== false,
+                    otherGoldRecords: normalizeOtherGoldRecords(charaacter.otherGoldRecords, charaacter.otherGold),
+                    otherGold: normalizeOtherGoldRecords(charaacter.otherGoldRecords, charaacter.otherGold)
+                        .reduce((sum, record) => sum + record.gold, 0),
+                    position: charaacter.position ?? 9999
+                };
+            });
             state.checklist = newChecklist;
         },
         // 일일 콘텐츠 수정

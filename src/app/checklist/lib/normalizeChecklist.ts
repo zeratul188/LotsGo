@@ -54,8 +54,6 @@ export function normalizeChecklist(value: unknown): CheckCharacter[] {
                 }) : []
             })) : [],
             weeklist: item.weeklist ?? [],
-            cube: item.cube ?? 0,
-            cubelist: item.cubelist ?? [],
             isGold: item.isGold ?? false,
             otherGold: otherGoldRecords.reduce((sum, record) => sum + record.gold, 0),
             otherGoldRecords,

@@ -182,10 +182,8 @@ export async function loadChecklist(
                     questUsing: 0
                 },
                 checklist: initialWeekContents(character.level, initializationBosses, notImportedList),
-                cubelist: [],
                 daylist: [],
                 weeklist: [],
-                cube: 0,
                 isGold: true,
                 otherGold: 0,
                 otherGoldRecords: [],
@@ -2184,10 +2182,8 @@ export async function handleAddCharacter(
                     questUsing: 0
                 },
                 checklist: initialWeekContents(item.level, bosses, notImportedList),
-                cubelist: [],
                 daylist: [],
                 weeklist: [],
-                cube: 0,
                 isGold: isGold,
                 otherGold: 0,
                 otherGoldRecords: [],
