@@ -1,4 +1,5 @@
 import { normalizeChecklist } from "@/app/checklist/lib/normalizeChecklist";
+import { stripCubeFields } from "@/app/checklist/lib/stripCubeFields";
 import { CheckCharacter, Day } from "@/app/store/checklistSlice";
 import { firestore } from "@/utiils/firebase";
 import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
@@ -40,9 +41,9 @@ export async function POST(req: NextRequest) {
 
         const targetDoc = snapshot.docs[0];
         const docRef = doc(firestore, "members", targetDoc.id);
-        const storedChecklist = targetDoc.data().checklist;
-        const checklist = preserveStoredCubeFields(body.checklist, storedChecklist);
+        const checklist = stripCubeFields(body.checklist);
         const updatedChecklist = [...checklist];
+        const updateChecklist = (next: unknown) => updateDoc(docRef, { checklist: stripCubeFields(next) });
 
         let characterIndex = -1, checklistIndex = -1, listIndex = -1;
         
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
                     ...character,
                     memo
                 } : character);
-                await updateDoc(docRef, { checklist: memoChecklist });
+                await updateChecklist(memoChecklist);
                 return NextResponse.json({ message: 'Memo saved.' }, { status: 200 });
             }
             case 'update-paradise-power': {
@@ -86,7 +87,7 @@ export async function POST(req: NextRequest) {
                     ...character,
                     paradisePower
                 } : character);
-                await updateDoc(docRef, { checklist: updatedStoredChecklist });
+                await updateChecklist(updatedStoredChecklist);
                 return NextResponse.json({ message: 'Paradise power saved.' }, { status: 200 });
             }
             case 'check-halls-hourglass': {
@@ -106,7 +107,7 @@ export async function POST(req: NextRequest) {
                     ...character,
                     hallsHourglassCheck: isCheck
                 } : character);
-                await updateDoc(docRef, { checklist: updatedStoredChecklist });
+                await updateChecklist(updatedStoredChecklist);
                 return NextResponse.json({ message: 'Halls hourglass checklist saved.' }, { status: 200 });
             }
             case 'check-paradise': {
@@ -126,7 +127,7 @@ export async function POST(req: NextRequest) {
                     ...character,
                     paradiseCheck: isCheck
                 } : character);
-                await updateDoc(docRef, { checklist: updatedStoredChecklist });
+                await updateChecklist(updatedStoredChecklist);
                 return NextResponse.json({ message: 'Paradise checklist saved.' }, { status: 200 });
             }
             case 'update-fixed-content-visibility': {
@@ -149,13 +150,11 @@ export async function POST(req: NextRequest) {
                     ...character,
                     [visibilityField]: isVisible
                 } : character);
-                await updateDoc(docRef, { checklist: updatedStoredChecklist });
+                await updateChecklist(updatedStoredChecklist);
                 return NextResponse.json({ message: 'Fixed content visibility saved.' }, { status: 200 });
             }
             case 'init':
-                await updateDoc(docRef, {
-                    checklist: checklist
-                });
+                await updateChecklist(checklist);
                 return NextResponse.json({ message: '데이터 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'edit-day':
                 const day: Day = body.day;
@@ -165,68 +164,52 @@ export async function POST(req: NextRequest) {
                     ...updatedChecklist[index],
                     day: day
                 }
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 수정이 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'check-week':
                 characterIndex = body.characterIndex;
                 checklistIndex = body.checklistIndex;
                 const checklistItem = body.checklistItem;
                 updatedChecklist[characterIndex].checklist[checklistIndex] = checklistItem;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 수정이 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'check-week-list':
                 characterIndex = body.characterIndex;
                 listIndex = body.listIndex;
                 const weekListItem = body.listItem;
                 updatedChecklist[characterIndex].weeklist[listIndex] = weekListItem;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 수정이 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'check-day-list':
                 characterIndex = body.characterIndex;
                 listIndex = body.listIndex;
                 const dayListItem = body.listItem;
                 updatedChecklist[characterIndex].daylist[listIndex] = dayListItem;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 삭제 또는 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'remove-week-item':
                 characterIndex = body.characterIndex;
                 const weekChecklist = body.weekChecklist;
                 updatedChecklist[characterIndex].checklist = weekChecklist;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 삭제 또는 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'edit-week-list-item':
                 characterIndex = body.characterIndex;
                 const weekList = body.weekList;
                 updatedChecklist[characterIndex].weeklist = weekList;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 삭제 또는 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'save-rest':
                 characterIndex = body.characterIndex;
                 const newDay = body.day;
                 updatedChecklist[characterIndex].day = newDay;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '휴식 게이지 저장이 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'edit-day-list-item':
                 characterIndex = body.characterIndex;
                 const dayList = body.daylist;
                 updatedChecklist[characterIndex].daylist = dayList;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 삭제 또는 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'reorder-content': {
                 const nickname = typeof body.nickname === 'string' ? body.nickname : '';
@@ -281,45 +264,35 @@ export async function POST(req: NextRequest) {
                         : { ...targetCharacter, daylist: reorderedStoredItems as CheckCharacter['daylist'] };
                 storedUpdatedChecklist[targetIndex] = nextCharacter;
 
-                await updateDoc(docRef, { checklist: storedUpdatedChecklist });
+                await updateChecklist(storedUpdatedChecklist);
                 return NextResponse.json({ message: 'Content order saved.' }, { status: 200 });
             }
             case 'check-gold':
                 characterIndex = body.characterIndex;
                 const isGold = body.isGold;
                 updatedChecklist[characterIndex].isGold = isGold;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 삭제 또는 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'remove-character':
                 characterIndex = body.characterIndex;
                 const removedList = updatedChecklist.filter((_, index) => index !== characterIndex);
-                await updateDoc(docRef, {
-                    checklist: removedList
-                });
+                await updateChecklist(removedList);
                 return NextResponse.json({ message: '데이터 삭제가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'updated-checklist':
-                const newChecklist = preserveStoredCubeFields(body.newChecklist, storedChecklist);
-                await updateDoc(docRef, {
-                    checklist: newChecklist
-                });
+                const newChecklist = stripCubeFields(body.newChecklist);
+                await updateChecklist(newChecklist);
                 return NextResponse.json({ message: '데이터 삭제 또는 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'caculate-other-gold':
                 characterIndex = body.characterIndex;
                 const otherGold = body.otherGold;
                 updatedChecklist[characterIndex].otherGold = otherGold;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 수정이 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'update-account':
                 characterIndex = body.characterIndex;
                 const account = body.account;
                 updatedChecklist[characterIndex].account = account;
-                await updateDoc(docRef, {
-                    checklist: updatedChecklist
-                });
+                await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 수정이 정상적으로 처리도었습니다.' }, { status: 200 });
             default: 
                 return NextResponse.json({ message: '처리 종류를 선택하지 않았습니다.' }, { status: 400 });
@@ -328,29 +301,6 @@ export async function POST(req: NextRequest) {
         console.error(error);
         return NextResponse.json({ error: 'Failed load Database.' }, { status: 500 });
     }
-}
-
-type StoredCharacter = CheckCharacter & { cube?: unknown; cubelist?: unknown };
-
-function preserveStoredCubeFields(submitted: unknown, stored: unknown): CheckCharacter[] {
-    const storedByNickname = new Map<string, StoredCharacter>();
-    if (Array.isArray(stored)) {
-        for (const character of stored as StoredCharacter[]) {
-            if (typeof character?.nickname === 'string') storedByNickname.set(character.nickname, character);
-        }
-    }
-
-    if (!Array.isArray(submitted)) return [];
-    return (submitted as StoredCharacter[]).map((character) => {
-        const next = { ...character };
-        delete next.cube;
-        delete next.cubelist;
-
-        const previous = storedByNickname.get(character.nickname);
-        if (previous && Object.prototype.hasOwnProperty.call(previous, 'cube')) next.cube = previous.cube;
-        if (previous && Object.prototype.hasOwnProperty.call(previous, 'cubelist')) next.cubelist = previous.cubelist;
-        return next;
-    });
 }
 
 function findIndexByNickname(

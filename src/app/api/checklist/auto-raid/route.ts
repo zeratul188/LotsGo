@@ -1,4 +1,5 @@
 import { CheckCharacter, ChecklistItem } from "@/app/store/checklistSlice";
+import { stripCubeFields } from "@/app/checklist/lib/stripCubeFields";
 import jwt from "jsonwebtoken";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -87,7 +88,7 @@ export async function POST(req: NextRequest) {
                 changed = true;
                 return { ...item, isCheck: true };
             });
-            if (changed) transaction.update(memberRef, { checklist: storedChecklist });
+            if (changed) transaction.update(memberRef, { checklist: stripCubeFields(storedChecklist) });
         });
 
         return NextResponse.json({
