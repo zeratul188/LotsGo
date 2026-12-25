@@ -203,51 +203,6 @@ function ChecklistStatue({ checklist, bosses }: ChecklistStatueProps) {
                                 maxValue={getAllCountChecklist(checklist)}
                                 className="w-full"/>
                         </div>
-                        <div className="flex w-full flex-shrink-0 flex-col items-stretch gap-2 rounded-xl border border-success/20 bg-success/[0.04] p-3 md960:flex-row md960:items-start dark:bg-success/[0.06]">
-                            <Tooltip showArrow content="생명의 기운이 인게임보다 약간의 오차가 발생할 수 있습니다.">
-                                <Progress 
-                                    aria-label="all-gold"
-                                    size="sm"
-                                    color="success"
-                                    label={`🍃 생명의 기운 : ${Math.floor(life).toLocaleString()} / ${max.toLocaleString()}`}
-                                    radius="sm"
-                                    value={life}
-                                    maxValue={max}
-                                    className="grow"/>
-                            </Tooltip>
-                            <p className="block md960:hidden fadedtext text-[9pt] w-full text-left">생명의 기운이 인게임보다 약간의 오차가 발생할 수 있습니다.</p>
-                            <div className="flex w-full min-w-fit shrink-0 flex-row items-center gap-2 md960:w-auto md960:flex-col md960:gap-1">
-                                <Tooltip showArrow content={<div className="w-[240px]">
-                                    <h3 className="text-lg font-bold">베아트리스의 축복</h3>
-                                    <Divider className="mb-1 mt-0.5"/>
-                                    <p>
-                                        베아트리스의 축복은 로스트아크에 접속할 경우에만 10% 적용됩니다.<br/>
-                                        로스트아크를 하루 평균 3시간을 플레이하는 가정하에 계산되므로 실제 회복량과 로츠고의 회복량은 실제 플레이 시간에 따라 다를 수 있음을 참고하시기 바랍니다.
-                                    </p>
-                                    <p className="text-green-700 dark:text-green-400 mt-2">적용 시 10분마다 생명의 기운 33 증가</p>
-                                </div>}>
-                                    <Checkbox 
-                                        size="sm" 
-                                        color="primary" 
-                                        className="mb-0">축복</Checkbox>
-                                </Tooltip>
-                                <div className="grow flex justify-end">
-                                    <Tooltip showArrow content="테스트 계정에서는 이용하실 수 없는 기능입니다.">
-                                        <div>
-                                            <Button
-                                                size="sm"
-                                                color="primary"
-                                                variant="flat"
-                                                radius="sm"
-                                                isDisabled
-                                                className="w-[100px] font-medium md960:w-auto">
-                                                수정
-                                            </Button>
-                                        </div>
-                                    </Tooltip>
-                                </div>
-                            </div>
-                        </div>
                     </div>
                 </CardBody>
                 <CardFooter className="border-t border-gray-200/80 bg-gray-50/70 p-2.5 dark:border-white/10 dark:bg-white/[0.025]">

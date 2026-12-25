@@ -279,9 +279,6 @@ export default function ChecklistClient() {
                 dispatch,
                 expedition,
                 initialBosses,
-                checklistForm.setLife,
-                checklistForm.setBlessing,
-                checklistForm.setMax,
                 checklistForm.setBiweekly,
                 bossRequest
             );
@@ -326,7 +323,7 @@ export default function ChecklistClient() {
                 if (now - lastFetchRef.current > 20 * 60 * 1000) {
                     lastFetchRef.current = now;
                     checklistForm.setLoading(true);
-                    loadChecklist(checklistForm.setLoading, dispatch, expedition, checklistForm.bosses, checklistForm.setLife, checklistForm.setBlessing, checklistForm.setMax, checklistForm.setBiweekly);
+                    loadChecklist(checklistForm.setLoading, dispatch, expedition, checklistForm.bosses, checklistForm.setBiweekly);
                 }
             }
         };
@@ -508,12 +505,6 @@ export default function ChecklistClient() {
                     checklist={checklist} 
                     bosses={checklistForm.bosses}
                     dispatch={dispatch}
-                    life={checklistForm.life}
-                    isBlessing={checklistForm.isBlessing}
-                    setLife={checklistForm.setLife}
-                    setBlessing={checklistForm.setBlessing}
-                    max={checklistForm.max}
-                    setMax={checklistForm.setMax}
                     accounts={checklistForm.accounts}
                     setAccounts={checklistForm.setAccounts}
                     isLoadingData={checklistForm.isLoading}

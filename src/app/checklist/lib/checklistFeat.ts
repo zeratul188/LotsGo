@@ -55,9 +55,6 @@ export async function loadChecklist(
     dispatch: AppDispatch,
     expedition: Character[],
     bosses: Boss[],
-    setLife: SetStateFn<number>,
-    setBlessing: SetStateFn<boolean>,
-    setMax: SetStateFn<number>,
     setBiweekly: SetStateFn<number>,
     bossesPromise?: Promise<Boss[]>
 ) {
@@ -78,76 +75,9 @@ export async function loadChecklist(
     const bootstrapData: {
         checklist: CheckCharacter[],
         schemaVersion?: number,
-        life: {
-            life: number,
-            max: number,
-            isBlessing: boolean,
-            date: { seconds: number, nanoseconds: number }
-        } | null,
         biweekly: number
     } = await res.json();
     setBiweekly(bootstrapData.biweekly);
-
-    const lifeObj = bootstrapData.life;
-    if (lifeObj) {
-        const today = new Date();
-        const lifeDate = new Date(lifeObj.date.seconds * 1000 + lifeObj.date.nanoseconds / 1_000_000);
-        const diffMs = today.getTime() - lifeDate.getTime();
-        const diffSeconds = Math.round(diffMs / 1000);
-        const avgPlayTime = 3; // 유저들의 하루 로아 플레이 추정 시간
-        const onlineRatio = avgPlayTime / 24;
-        const offlineRatio = 1 - onlineRatio;
-        let life = 0;
-        if (lifeObj.isBlessing) {
-            life = lifeObj.life + (diffSeconds * onlineRatio) * 0.055 + (diffSeconds * offlineRatio) * 0.05;
-        } else {
-            life = lifeObj.life + diffSeconds * 0.05;
-        }
-        if (life > lifeObj.max) life = lifeObj.max;
-        if (diffSeconds > 0) {
-            void fetch(`/api/checklist/life`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id: id,
-                    life: life,
-                    isNotValue: false,
-                    max: lifeObj.max,
-                    isBlessing: lifeObj.isBlessing
-                })
-            }).then((response) => {
-                if (!response.ok) throw new Error('생활의 기운 저장 실패');
-            }).catch(() => addToast({
-                title: "생활의 기운 저장 오류",
-                description: `계산된 생활의 기운을 저장하지 못했습니다.`,
-                color: "danger"
-            }));
-        }
-        setLife(life);
-        setMax(lifeObj.max)
-        setBlessing(lifeObj.isBlessing);
-    } else {
-        setLife(0);
-        setMax(10000);
-        setBlessing(false);
-        void fetch(`/api/checklist/life`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                id: id,
-                life: 0,
-                max: 10000,
-                isNotValue: false,
-                isBlessing: false
-            })
-        }).then((response) => {
-            if (!response.ok) throw new Error('생활의 기운 초기화 실패');
-        }).catch(() => addToast({
-            title: "생활의 기운 저장 오류",
-            description: `생활의 기운 초기값을 저장하지 못했습니다.`,
-            color: "danger"
-        }));
-    }
 
     const previousChecklist = structuredClone(bootstrapData.checklist);
     let checklist = bootstrapData.checklist;

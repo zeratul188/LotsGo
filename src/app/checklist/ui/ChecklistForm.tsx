@@ -113,9 +113,7 @@ import {
     loadDatas, 
     printDifficulty, 
     SearchCharacter, 
-    useChangeBlessing, 
     useClickAddAccount, 
-    useClickLife, 
     useClickLoadCharacters, 
     useClickUpdatedCharacters, 
     useCloseModal, 
@@ -326,9 +324,6 @@ export function useChecklistForm(initialBosses: Boss[] = []) {
         characterIndex: -1,
         type: 'null'
     });
-    const [life, setLife] = useState(0);
-    const [max, setMax] = useState(0);
-    const [isBlessing, setBlessing] = useState(false);
     const [isShowList, setShowList] = useState(false);
     const [isLogined, setLogined] = useState(false);
     const [biweekly, setBiweekly] = useState(0);
@@ -354,9 +349,6 @@ export function useChecklistForm(initialBosses: Boss[] = []) {
         server, setServer,
         isOpen, onOpen, onOpenChange,
         modalData, setModalData,
-        life, setLife,
-        isBlessing, setBlessing,
-        max, setMax,
         isLogined, setLogined,
         isShowList, setShowList,
         biweekly, setBiweekly,
@@ -477,12 +469,6 @@ type ChecklistStatueProps = {
     checklist: CheckCharacter[],
     bosses: Boss[],
     dispatch: AppDispatch,
-    life: number,
-    isBlessing: boolean,
-    setLife: SetStateFn<number>,
-    setBlessing: SetStateFn<boolean>,
-    max: number,
-    setMax: SetStateFn<number>,
     accounts: string[],
     setAccounts: SetStateFn<string[]>,
     isLoadingData: boolean,
@@ -505,12 +491,6 @@ export function ChecklistStatue({
     checklist, 
     bosses, 
     dispatch, 
-    life, 
-    isBlessing, 
-    setLife, 
-    setBlessing, 
-    max, 
-    setMax,
     accounts,
     setAccounts,
     isLoadingData,
@@ -527,19 +507,12 @@ export function ChecklistStatue({
     const [isLoadingAdd, setLoadingAdd] = useState(false);
     const {isOpen, onOpen, onOpenChange} = useDisclosure();
     const [isGold, setGold] = useState(false);
-    const [newLife, setNewLife] = useState(0);
-    const [newMax, setNewMax] = useState(0);
-    const [isCompactLifeEditorOpen, setCompactLifeEditorOpen] = useState(false);
     const [isStatusPopoverOpen, setStatusPopoverOpen] = useState(false);
     const [isStatusTooltipOpen, setStatusTooltipOpen] = useState(false);
     const statusAnchorRef = React.useRef<HTMLSpanElement>(null!);
     const [isDisableUpdate, setDisableUpdate] = useState(true);
     const [remainingTime, setRemainingTime] = useState(0);
     const [sharingStatusContainer, setSharingStatusContainer] = useState<HTMLDivElement | null>(null);
-
-    useEffect(() => {
-        setNewMax(max);
-    }, [max]);
 
     useEffect(() => {
         if (!isDisableUpdate) return;
@@ -580,8 +553,6 @@ export function ChecklistStatue({
     const onCloseModal = useCloseModal(setResult, setInputValue);
     const selectableResults = result.filter(item => !isHaveCharacter(checklist, item.nickname));
     const isAllCharactersSelected = selectableResults.length > 0 && selectableResults.every(item => item.isCheck);
-    const onChangeBlessing = useChangeBlessing(life, max, setBlessing);
-    const onClickLife = useClickLife(newLife, isBlessing, setLife, setNewLife, newMax, setMax, setNewMax);
 
     const [inputAccount, setInputAccount] = useState('');
     const [selected, setSelected] = useState(accounts.length > 0 ? accounts[0] : '본계정');
@@ -596,7 +567,6 @@ export function ChecklistStatue({
     const completedHomeworkStages = getCompleteChecklistByStage(checklist);
     const totalHomeworkStages = getAllCountChecklistByStage(checklist);
     const homeworkProgress = totalHomeworkStages > 0 ? Math.round(Math.min(100, Math.max(0, completedHomeworkStages / totalHomeworkStages * 100))) : 0;
-    const lifeProgress = max > 0 ? Math.min(100, Math.max(0, life / max * 100)) : 0;
     const availableGold = Math.max(totalGold - haveGold, 0);
     const availableBoundGold = Math.max(
         filteredChecklist
@@ -625,9 +595,8 @@ export function ChecklistStatue({
                                         {[
                                             { progress: goldProgress, color: "bg-warning" },
                                             { progress: homeworkProgress, color: "bg-secondary" },
-                                            { progress: lifeProgress, color: "bg-success" },
                                         ].map(({ progress, color }, index) => (
-                                            <span key={index} className="relative h-3.5 w-1 overflow-hidden rounded-sm bg-default-200 dark:bg-default-700">
+                                            <span key={index} className="relative h-3.5 w-2 overflow-hidden rounded-sm bg-default-200 dark:bg-default-700">
                                                 <span className={`absolute inset-x-0 bottom-0 ${color}`} style={{ height: `${progress}%` }}/>
                                             </span>
                                         ))}
@@ -680,22 +649,6 @@ export function ChecklistStatue({
                                         <div className="flex justify-between gap-2"><span>숙제 진행 상황</span><strong>{getCompleteChecklist(checklist)} / {getAllCountChecklist(checklist)}</strong></div>
                                         <Progress aria-label="숙제 관문 완료율" size="sm" color="secondary" value={getCompleteChecklistByStage(checklist)} maxValue={getAllCountChecklistByStage(checklist) || 1} className="mt-1"/>
                                         <p className="mt-1 text-right font-semibold tabular-nums text-secondary-600 dark:text-secondary-400">{homeworkProgress}%</p>
-                                    </div>
-                                    <div className="border-t border-default-200/80 pt-2 dark:border-white/10">
-                                        <div className="flex justify-between gap-2"><span>생명의 기운</span><strong>{Math.floor(life).toLocaleString()} / {max.toLocaleString()}</strong></div>
-                                        <Progress aria-label="생명의 기운 충전량" size="sm" color="success" value={life} maxValue={max || 1} className="mt-1"/>
-                                        <div className="mt-1 flex items-center justify-between text-default-500 dark:text-white/70">
-                                            <span>10분마다 {isBlessing ? 33 : 30} 증가</span>
-                                            <button type="button" className="text-primary dark:text-primary-200" onClick={() => setCompactLifeEditorOpen(!isCompactLifeEditorOpen)}>{isCompactLifeEditorOpen ? "닫기" : "수정"}</button>
-                                        </div>
-                                        {isCompactLifeEditorOpen && (
-                                            <div className="mt-2 space-y-2">
-                                                <NumberInput aria-label="생명의 기운" label="생명의 기운" size="sm" variant="bordered" maxValue={newMax} value={newLife} onValueChange={setNewLife}/>
-                                                <NumberInput aria-label="최대치" label="최대치" size="sm" variant="bordered" maxValue={99999} value={newMax} onValueChange={setNewMax}/>
-                                                <Button fullWidth size="sm" color="primary" isDisabled={isLoadingData} onPress={onClickLife}>저장</Button>
-                                            </div>
-                                        )}
-                                        <Checkbox size="sm" color="primary" isSelected={isBlessing} onValueChange={onChangeBlessing} className="mt-2" classNames={{label: "text-xs dark:text-white"}}>베아트리스의 축복</Checkbox>
                                     </div>
                                 </div>
                             </PopoverContent>
@@ -754,39 +707,6 @@ export function ChecklistStatue({
                                     <p className="text-default-500">골드 받는 숙제 {getAllCountChecklistByGold(checklist) - getCompleteChecklistByGold(checklist)}개 남음</p>
                                     <span className="shrink-0 font-semibold tabular-nums text-secondary-600 dark:text-secondary-400">{homeworkProgress}%</span>
                                 </div>
-                            </div>
-                            <div className="border-t border-default-200/70 pt-3 dark:border-white/10">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="flex items-center gap-1.5 text-default-500"><ChecklistMenuIcon name="life"/>생명의 기운</span>
-                                    <strong className="tabular-nums text-foreground">{Math.floor(life).toLocaleString()} <span className="font-normal text-default-400">/ {max.toLocaleString()}</span></strong>
-                                </div>
-                                <Progress aria-label="생명의 기운 충전량" size="sm" color="success" value={life} maxValue={max || 1} className="mt-1.5" classNames={{ track: "h-1 bg-default-200/80", indicator: "h-1" }}/>
-                                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-default-500">
-                                    <span>10분마다 {isBlessing ? 33 : 30} 증가</span>
-                                    <Popover showArrow placement="right">
-                                        <PopoverTrigger><button type="button" className="text-primary hover:underline">수정</button></PopoverTrigger>
-                                        <PopoverContent className="border border-default-200 bg-white p-0 dark:border-white/10 dark:bg-[#171717]">
-                                            <div className="w-[260px] space-y-3 p-4">
-                                                <p className="text-sm font-semibold">생명의 기운 수정</p>
-                                                <NumberInput aria-label="생명의 기운" label="생명의 기운" size="sm" variant="bordered" maxValue={newMax} value={newLife} onValueChange={setNewLife}/>
-                                                <NumberInput aria-label="최대치" label="최대치" size="sm" variant="bordered" maxValue={99999} value={newMax} onValueChange={setNewMax}/>
-                                                <Button fullWidth size="sm" color="primary" isDisabled={isLoadingData} onPress={onClickLife}>저장</Button>
-                                            </div>
-                                        </PopoverContent>
-                                    </Popover>
-                                </div>
-                                <Checkbox
-                                    size="sm"
-                                    color="primary"
-                                    isSelected={isBlessing}
-                                    onValueChange={onChangeBlessing}
-                                    className="mt-1"
-                                    classNames={{
-                                        base: "gap-1.5",
-                                        wrapper: "h-3.5 w-3.5 min-w-3.5 after:h-3.5 after:w-3.5",
-                                        icon: "h-2.5 w-2.5",
-                                        label: "text-[12px] leading-4 dark:text-white"
-                                    }}>베아트리스의 축복</Checkbox>
                             </div>
                         </div>
                     </ChecklistMenuSection>
@@ -1027,106 +947,6 @@ export function ChecklistStatue({
                                 <p className="font-bold text-black dark:text-white ml-1 mr-0.5"> {(getAllCountChecklistByGold(checklist) - getCompleteChecklistByGold(checklist)).toLocaleString()}</p>
                                 <p>개 남았습니다.</p>
                             </div>
-                        </div>
-                        <div className="flex min-w-0 flex-col gap-1 px-3 py-2.5">
-                            <div className="w-full min-w-0">
-                                <Tooltip showArrow content="생명의 기운이 인게임보다 약간의 오차가 발생할 수 있습니다.">
-                                    <Progress 
-                                        aria-label="생명의 기운 충전량"
-                                        size="sm"
-                                        color="success"
-                                        label={(
-                                            <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs tabular-nums">
-                                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5"><path d="M20 4C9 2 3 8 5 15c2 6 14 6 15-11Z"/><path d="m4 21 11-12"/></svg>
-                                                <span>생명의 기운</span>
-                                                <strong className="font-semibold text-foreground">{Math.floor(life).toLocaleString()}</strong>
-                                                <span>/ {max.toLocaleString()}</span>
-                                            </span>
-                                        )}
-                                        classNames={{ label: "text-[11px] text-default-500", track: "h-1 bg-default-100", indicator: "h-1" }}
-                                        radius="sm"
-                                        value={life}
-                                        maxValue={max || 1}
-                                        className="w-full"/>
-                                </Tooltip>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                                <div className="flex flex-wrap items-center text-[11px] text-default-500">
-                                    <p>10분마다 {isBlessing && '접속 시'}</p>
-                                    <p className="font-bold text-green-700 dark:text-green-300 ml-1 mr-0.5"> {isBlessing ? '33' : '30'}</p>
-                                    <p>증가</p>
-                                </div>
-                            <div className="flex min-h-8 items-center gap-2">
-                                <Tooltip showArrow content={<div className="w-[240px]">
-                                    <h3 className="text-lg font-bold">베아트리스의 축복</h3>
-                                    <Divider className="mb-1 mt-0.5"/>
-                                    <p>
-                                        베아트리스의 축복은 로스트아크에 접속할 경우에만 10% 적용됩니다.<br/>
-                                        로스트아크를 하루 평균 3시간을 플레이하는 가정하에 계산되므로 실제 회복량과 로츠고의 회복량은 실제 플레이 시간에 따라 다를 수 있음을 참고하시기 바랍니다.
-                                    </p>
-                                    <p className="text-green-700 dark:text-green-400 mt-2">적용 시 10분마다 생명의 기운 33 증가</p>
-                                </div>}>
-                                    <Checkbox 
-                                        size="sm" 
-                                        color="primary" 
-                                        isSelected={isBlessing}
-                                        onValueChange={onChangeBlessing}
-                                        className="mb-0">축복</Checkbox>
-                                </Tooltip>
-                                <div className="grow flex justify-end">
-                                    <Popover showArrow disableAnimation placement="bottom">
-                                        <PopoverTrigger>
-                                            <Button
-                                                size="sm"
-                                                color="primary"
-                                                variant="flat"
-                                                radius="sm"
-                                                className="h-8 min-w-12 px-2 text-xs font-medium">
-                                                수정
-                                            </Button>
-                                        </PopoverTrigger>
-                                        <PopoverContent className="border border-gray-200/80 bg-white/95 p-0 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-[#171717]/95">
-                                            <div className="w-[280px] p-4">
-                                                <div className="mb-4 border-b border-gray-200/80 pb-3 dark:border-white/10">
-                                                    <p className="font-semibold">생명의 기운 수정</p>
-                                                    <p className="mt-1 text-xs fadedtext">현재 수치와 최대치를 직접 조정합니다.</p>
-                                                </div>
-                                                <p className="mb-2 text-sm font-medium">생명의 기운</p>
-                                                <NumberInput
-                                                    fullWidth
-                                                    radius="sm"
-                                                    size="md"
-                                                    variant="bordered"
-                                                    placeholder={`0 ~ ${newMax}`}
-                                                    maxValue={newMax}
-                                                    value={newLife}
-                                                    onValueChange={setNewLife}/>
-                                                <p className="mb-2 mt-4 text-sm font-medium">최대치</p>
-                                                <NumberInput
-                                                    fullWidth
-                                                    radius="sm"
-                                                    size="md"
-                                                    variant="bordered"
-                                                    placeholder="0 ~ 99999"
-                                                    maxValue={99999}
-                                                    value={newMax}
-                                                    onValueChange={setNewMax}/>
-                                                <Button
-                                                    fullWidth
-                                                    radius="sm"
-                                                    color="primary"
-                                                    className="mt-5 font-semibold"
-                                                    isDisabled={isLoadingData}
-                                                    onPress={onClickLife}>
-                                                    저장
-                                                </Button>
-                                            </div>
-                                        </PopoverContent>
-                                    </Popover>
-                                </div>
-                            </div>
-                            </div>
-                            <p className="text-[11px] leading-relaxed text-default-400 md960:hidden">생명의 기운은 인게임 수치와 약간의 차이가 있을 수 있습니다.</p>
                         </div>
                     </div>
                 </CardBody>
