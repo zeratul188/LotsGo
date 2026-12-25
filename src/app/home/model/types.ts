@@ -1,8 +1,3 @@
-export type ContentLevels = {
-    startLevel: number,
-    endLevel: number
-}
-
 export type Notice = {
     title: string,
     date: string,
