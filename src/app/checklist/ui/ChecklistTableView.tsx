@@ -30,7 +30,6 @@ import {
     getTextColorByDifficulty,
     getTypeDayValue,
     handleDayListCheck,
-    handleHallsHourglassCheck,
     handleParadiseCheck,
     handleWeekBonusCheckStage,
     handleWeekCheckAll,
@@ -113,13 +112,6 @@ function StageModeIcon({ mode }: { mode: 'companion' | 'party' }) {
     return <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="7" cy="6" r="2.3"/><circle cx="14" cy="7" r="2"/><path d="M2.5 16v-1.5a4.5 4.5 0 0 1 9 0V16H2.5Zm9.5-5.3a3.6 3.6 0 0 1 5.5 3.1V16h-4"/></svg>;
 }
 
-function HourglassIcon() {
-    return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M6 3h12M6 21h12M8 3c0 4 1.5 6 4 9-2.5 3-4 5-4 9M16 3c0 4-1.5 6-4 9 2.5 3 4 5 4 9"/>
-        </svg>
-    );
-}
 
 function DailyContentIcon({ type }: { type: '전선' | '가디언' }) {
     const image = type === '전선' ? '/icons/chaos-rift.png' : '/icons/guardian-daily.png';
@@ -434,19 +426,10 @@ function WeeklyContentCell({
 }
 
 function FixedWeeklyCell({ character, checklist, characterIndex, dispatch }: { character: CheckCharacter; checklist: CheckCharacter[]; characterIndex: number; dispatch: AppDispatch }) {
-    const showHourglass = character.level >= 1730 && character.hallsHourglassVisible !== false;
     const showParadise = character.level >= 1640 && character.paradiseVisible !== false;
     return (
         <div className="flex h-full min-h-20 flex-col divide-y divide-default-200 dark:divide-white/10">
             {character.weeklist.length > 0 && <OtherTasksPopover label="주간 기타 숙제" items={character.weeklist} onCheck={index => handleWeekListCheck(checklist, characterIndex, index, dispatch)} isFixedCell/>}
-            {showHourglass ? (
-                    <button
-                        type="button"
-                        onClick={() => void handleHallsHourglassCheck(checklist, character.nickname, !(character.hallsHourglassCheck ?? false), dispatch)}
-                        className={clsx("flex min-h-0 w-full flex-1 cursor-pointer items-center justify-center gap-1 px-1 text-[11px] font-semibold leading-none transition-colors duration-[400ms] ease-out motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500", character.hallsHourglassCheck ? "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400" : "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/60")}
-                        aria-pressed={character.hallsHourglassCheck ?? false}
-                        aria-label={`${character.nickname} 할의 모래시계`}><span className="shrink-0 [&_svg]:h-4 [&_svg]:w-4"><HourglassIcon/></span>모래시계</button>
-            ) : null}
             {showParadise ? (
                     <button
                         type="button"
@@ -455,7 +438,7 @@ function FixedWeeklyCell({ character, checklist, characterIndex, dispatch }: { c
                         aria-pressed={character.paradiseCheck ?? false}
                         aria-label={`${character.nickname} 낙원`}><ParadiseIcon className="h-4 w-4"/>낙원</button>
             ) : null}
-            {character.weeklist.length === 0 && !showHourglass && !showParadise ? <span className="flex flex-1 items-center justify-center text-[10px] text-default-400">콘텐츠 없음</span> : null}
+            {character.weeklist.length === 0 && !showParadise ? <span className="flex flex-1 items-center justify-center text-[10px] text-default-400">콘텐츠 없음</span> : null}
         </div>
     );
 }
@@ -616,8 +599,8 @@ export default function ChecklistTableView({
                     const remainingRaids = eligibleRaids.filter(content => content.items.some(stage => !stage.isDisable && !stage.isCheck));
                     const goldRaids = eligibleRaids.filter(content => content.isGold);
                     const requiredRaids = completionSettings.includeNonGoldRaidsForCompletion || goldRaids.length === 0 ? eligibleRaids : goldRaids;
-                    const completionTargets = requiredRaids.length + Number(!!completionSettings.includeHourglassForCompletion && character.level >= 1730 && character.hallsHourglassVisible !== false) + Number(!!completionSettings.includeParadiseForCompletion && character.level >= 1640 && character.paradiseVisible !== false);
-                    const isCharacterComplete = completionTargets > 0 && requiredRaids.every(content => !content.items.some(stage => !stage.isDisable && !stage.isCheck)) && (!completionSettings.includeHourglassForCompletion || character.level < 1730 || character.hallsHourglassVisible === false || !!character.hallsHourglassCheck) && (!completionSettings.includeParadiseForCompletion || character.level < 1640 || character.paradiseVisible === false || !!character.paradiseCheck);
+                    const completionTargets = requiredRaids.length + Number(!!completionSettings.includeParadiseForCompletion && character.level >= 1640 && character.paradiseVisible !== false);
+                    const isCharacterComplete = completionTargets > 0 && requiredRaids.every(content => !content.items.some(stage => !stage.isDisable && !stage.isCheck)) && (!completionSettings.includeParadiseForCompletion || character.level < 1640 || character.paradiseVisible === false || !!character.paradiseCheck);
                     return (
                         <div key={character.nickname} className="border-b border-default-200 dark:border-white/10">
                             <div className="relative grid grid-cols-[280px_minmax(0,1fr)_148px]">

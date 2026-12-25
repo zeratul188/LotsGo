@@ -100,7 +100,6 @@ import {
     handleUpdateParadisePower,
     handleUpdateCombatPower,
     loadCharacterCombatPower,
-    handleHallsHourglassCheck,
     handleParadiseCheck,
     handleFixedContentVisibility,
     handleSelectCharacter, 
@@ -2108,30 +2107,6 @@ export function ChecklistComponent({
                                                 </button>
                                             </AnimatedChecklistFrame>
                                          ))}
-                                         {character.level >= 1730 && character.hallsHourglassVisible !== false ? (
-                                             <AnimatedChecklistFrame
-                                                 color="warning"
-                                                 isSelected={character.hallsHourglassCheck ?? false}
-                                                 className={clsx(
-                                                 "mt-2 w-full py-1",
-                                                 isHideCompleteContent && character.hallsHourglassCheck ? 'hidden' : ''
-                                             )}>
-                                                 <Checkbox
-                                                     aria-label="할의 모래시계"
-                                                     color="warning"
-                                                     size="sm"
-                                                     radius="full"
-                                                     isSelected={character.hallsHourglassCheck ?? false}
-                                                     icon={AnimatedChecklistCheckIcon}
-                                                     classNames={{base: "w-full max-w-none", label: "flex min-w-0 flex-1 items-center justify-start text-left"}}
-                                                     className="relative z-10 box-border w-full max-w-none py-1.5 pl-4 pr-2.5"
-                                                     onValueChange={async (isCheck) => {
-                                                         await handleHallsHourglassCheck(checklist, character.nickname, isCheck, dispatch);
-                                                     }}>
-                                                     <span className={character.hallsHourglassCheck ? 'line-through fadedtext' : ''}>할의 모래시계</span>
-                                                 </Checkbox>
-                                             </AnimatedChecklistFrame>
-                                         ) : null}
                                           {character.level >= 1640 && character.paradiseVisible !== false ? (
                                               <AnimatedChecklistFrame
                                                   color="warning"
@@ -3401,13 +3376,6 @@ function FixedContentSettings({ checklist, index, dispatch }: FixedContentSettin
         minimumLevel: number,
         isVisible: boolean
     }> = [
-        {
-            content: 'hallsHourglass',
-            title: '할의 모래시계',
-            description: '주간 숙제 목록에 할의 모래시계 체크 항목을 표시합니다.',
-            minimumLevel: 1730,
-            isVisible: character.hallsHourglassVisible !== false
-        },
         {
             content: 'paradise',
             title: '낙원',

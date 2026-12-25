@@ -84,7 +84,6 @@ export default function OptionComponent() {
                         </div>
                         {([
                             ['includeNonGoldRaidsForCompletion', '골드 비지정 레이드 포함', '캐릭터 완료 판정에 모든 주간 레이드를 포함합니다.'],
-                            ['includeHourglassForCompletion', '할의 모래시계 포함', '캐릭터 완료 판정에 할의 모래시계를 포함합니다.'],
                             ['includeParadiseForCompletion', '낙원 포함', '캐릭터 완료 판정에 낙원을 포함합니다.']
                         ] as const).map(([key, label, description]) => (
                             <div key={key} className="flex items-center gap-4 px-4 py-4">
