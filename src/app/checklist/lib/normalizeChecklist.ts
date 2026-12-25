@@ -48,6 +48,7 @@ export function normalizeChecklist(value: unknown): CheckCharacter[] {
                     return {
                         difficulty: checkItem.difficulty,
                         stage: checkItem.stage,
+                        mode: checkItem.mode === 'companion' || checkItem.mode === 'party' ? checkItem.mode : 'normal',
                         isCheck: checkItem.isCheck,
                         isDisable: checkItem.isDisable,
                         isBonus: checkItem.isBonus,

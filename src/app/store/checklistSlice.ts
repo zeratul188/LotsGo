@@ -26,6 +26,7 @@ export type Checklist = {
 export type ChecklistItem = {
     difficulty: string,
     stage: number,
+    mode?: 'normal' | 'companion' | 'party',
     isCheck: boolean,
     isDisable: boolean,
     isBonus: boolean,

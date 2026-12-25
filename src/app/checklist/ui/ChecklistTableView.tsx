@@ -85,6 +85,9 @@ function getStageButtonClass(difficulty: string, disabled: boolean, active: bool
         ? 'border-transparent bg-green-200 text-green-900 hover:bg-green-300/80 dark:bg-green-900/80 dark:text-green-100 dark:hover:bg-green-800/80'
         : 'border-slate-200 bg-white text-green-700 hover:border-green-300 hover:bg-green-50 dark:border-slate-700 dark:bg-[#202025] dark:text-green-300 dark:hover:border-green-500/60 dark:hover:bg-green-950/50';
     if (difficulty.includes('하드') || difficulty.includes('2단계')) return active
+        ? 'border-transparent bg-orange-200 text-orange-900 hover:bg-orange-300/80 dark:bg-orange-900/80 dark:text-orange-100 dark:hover:bg-orange-800/80'
+        : 'border-slate-200 bg-white text-orange-600 hover:border-orange-300 hover:bg-orange-50 dark:border-slate-700 dark:bg-[#202025] dark:text-orange-300 dark:hover:border-orange-500/60 dark:hover:bg-orange-950/50';
+    if (difficulty.includes('마스터')) return active
         ? 'border-transparent bg-red-200 text-red-900 hover:bg-red-300/80 dark:bg-red-900/80 dark:text-red-100 dark:hover:bg-red-800/80'
         : 'border-slate-200 bg-white text-red-600 hover:border-red-300 hover:bg-red-50 dark:border-slate-700 dark:bg-[#202025] dark:text-red-300 dark:hover:border-red-500/60 dark:hover:bg-red-950/50';
     if (difficulty.includes('더퍼스트') || difficulty.includes('나이트메어') || difficulty.includes('3단계')) return active
@@ -99,9 +102,15 @@ function getStageFrameClass(difficulty: string, bonusMode: boolean) {
     if (bonusMode) return 'border-amber-400 dark:border-amber-400/70';
     if (difficulty.includes('싱글') || difficulty.includes('매칭')) return 'border-blue-400 dark:border-blue-400/70';
     if (difficulty.includes('노말') || difficulty.includes('1단계')) return 'border-green-400 dark:border-green-400/70';
-    if (difficulty.includes('하드') || difficulty.includes('2단계')) return 'border-red-400 dark:border-red-400/70';
+    if (difficulty.includes('하드') || difficulty.includes('2단계')) return 'border-orange-400 dark:border-orange-400/70';
+    if (difficulty.includes('마스터')) return 'border-red-400 dark:border-red-400/70';
     if (difficulty.includes('더퍼스트') || difficulty.includes('나이트메어') || difficulty.includes('3단계')) return 'border-purple-400 dark:border-purple-400/70';
     return 'border-gray-400 dark:border-gray-400/70';
+}
+
+function StageModeIcon({ mode }: { mode: 'companion' | 'party' }) {
+    if (mode === 'companion') return <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="4.5" y="4.5" width="11" height="11" rx="2"/><rect x="7" y="7" width="6" height="6" rx="1"/><path d="M7 1.5v3m6-3v3M7 15.5v3m6-3v3M1.5 7h3m-3 6h3m11-6h3m-3 6h3"/></svg>;
+    return <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="7" cy="6" r="2.3"/><circle cx="14" cy="7" r="2"/><path d="M2.5 16v-1.5a4.5 4.5 0 0 1 9 0V16H2.5Zm9.5-5.3a3.6 3.6 0 0 1 5.5 3.1V16h-4"/></svg>;
 }
 
 function HourglassIcon() {
@@ -346,7 +355,7 @@ function WeeklyContentCell({
             </div>
             <div className="flex w-full gap-1.5">
                 {content.items.map((item, itemIndex) => {
-                    const stageGold = getBossGoldByContent(bosses, content.name, item.stage, item.difficulty);
+                    const stageGold = getBossGoldByContent(bosses, content.name, item.stage, item.difficulty, item.mode);
                     const isActive = isBonusModeEnabled ? item.isBonus : item.isCheck;
                     const showBonusDot = item.isBonus && stageGold.bonus > 0;
                     return (
@@ -408,10 +417,10 @@ function WeeklyContentCell({
                                     getStageButtonClass(item.difficulty, item.isDisable, isActive, isBonusModeEnabled)
                                 )}
                                 aria-pressed={isActive}
-                                aria-label={`${content.name} ${item.stage} ${isBonusModeEnabled ? (item.isBonus ? '더보기 해제' : '더보기') : (item.isCheck ? '완료 해제' : '완료')}`}>
+                                aria-label={`${content.name} ${item.stage}관문 ${isBonusModeEnabled ? (item.isBonus ? '더보기 해제' : '더보기') : (item.isCheck ? '완료 해제' : '완료')}`}>
                                 <span aria-hidden="true" className={clsx("pointer-events-none absolute -inset-px z-10 rounded-md border transition-[clip-path] duration-[400ms] ease-out motion-reduce:transition-none", getStageFrameClass(item.difficulty, isBonusModeEnabled))} style={{ clipPath: isActive && !item.isDisable ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)' }}/>
                                 <span aria-hidden="true" className="flex h-3 w-3 shrink-0 items-center justify-center">
-                                    {isActive ? <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 8 3 3 7-7"/></svg> : <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60"/>}
+                                    {item.mode === 'companion' || item.mode === 'party' ? <StageModeIcon mode={item.mode}/> : isActive ? <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 8 3 3 7-7"/></svg> : <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60"/>}
                                 </span>
                                 <span>{item.stage}</span>
                                 {showBonusDot ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-300 ring-1 ring-amber-600/60 dark:bg-amber-300 dark:ring-amber-100/30"/> : null}

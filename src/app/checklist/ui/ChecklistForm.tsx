@@ -50,6 +50,7 @@ import {
     getAllGoldCharacter, 
     getAllGolds, 
     buildWeekChecklistItems,
+    canEnterWeekDifficulty,
     createDefaultWeekStages,
     createWeekStagesFromChecklist,
     EMPTY_STAGE_DIFFICULTY,
@@ -107,7 +108,6 @@ import {
     handleWeekBonusCheckStage, 
     handleWeekCheckStage, 
     handleWeekListCheck, 
-    isBiweeklyContent, 
     isCheckBiweeklyContent, 
     isCheckHomework, 
     isHaveCharacter, 
@@ -1895,6 +1895,7 @@ export function ChecklistComponent({
                                                                         </div>
                                                                     </PopoverContent>
                                                                 </Popover>
+                                                                {item.items.some(stage => stage.mode === 'party') ? <Chip size="sm" radius="sm" color="primary" variant="flat" className="h-5 min-h-5 px-1.5 text-[10px]">파티</Chip> : item.items.some(stage => stage.mode === 'companion') ? <Chip size="sm" radius="sm" color="success" variant="flat" className="h-5 min-h-5 px-1.5 text-[10px]">동료</Chip> : null}
                                                             </div>
                                                              {(() => {
                                                                  const goldSummary = getChecklistContentGoldSummary(bosses, item, character.isGold);
@@ -1943,7 +1944,7 @@ export function ChecklistComponent({
                                                                                     src="/icons/gold.png" 
                                                                                     alt="goldicon"
                                                                                     className="w-[16px] h-[16px]"/>
-                                                                                <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).bonus.toLocaleString()}</p>
+                                                                                <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).bonus.toLocaleString()}</p>
                                                                             </div>
                                                                             <p className={clsx(
                                                                                 "mt-2 rounded-md bg-danger-50 px-2 py-1 text-xs dark:bg-danger-950/30",
@@ -1978,6 +1979,7 @@ export function ChecklistComponent({
                                                                             <div className="w-full min-[281px]:w-[280px] p-2">
                                                                                 <h3 className="mb-3 font-semibold">{item.name}</h3>
                                                                                 <div className="w-full flex gap-2 items-center mb-1.5">
+                                                                                    {(diff.mode === 'companion' || diff.mode === 'party') && <Chip radius="sm" size="sm" color={diff.mode === 'companion' ? 'primary' : 'secondary'} variant="flat">{diff.mode === 'companion' ? '동료' : '파티'}</Chip>}
                                                                                     <Chip
                                                                                         radius="sm"
                                                                                         size="sm"
@@ -2002,12 +2004,12 @@ export function ChecklistComponent({
                                                                                                 src="/icons/gold.png" 
                                                                                                 alt="goldicon"
                                                                                                 className="w-[16px] h-[16px]"/>
-                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).gold.toLocaleString()}</p>
+                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).gold.toLocaleString()}</p>
                                                                                         </div>
                                                                                     </div>
                                                                                     <div className={clsx(
                                                                                         "w-full gap-2 mb-1 items-center",
-                                                                                        getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).boundGold > 0 ? 'flex' : 'hidden'
+                                                                                        getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).boundGold > 0 ? 'flex' : 'hidden'
                                                                                     )}>
                                                                                         <p className="fadedtext">귀속 골드</p>
                                                                                         <div className="grow flex gap-1 items-center justify-end">
@@ -2015,12 +2017,12 @@ export function ChecklistComponent({
                                                                                                 src="/icons/gold.png" 
                                                                                                 alt="goldicon"
                                                                                                 className="w-[16px] h-[16px]"/>
-                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).boundGold.toLocaleString()}</p>
+                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).boundGold.toLocaleString()}</p>
                                                                                         </div>
                                                                                     </div>
                                                                                     <div className={clsx(
                                                                                         "w-full gap-2 items-center",
-                                                                                        getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).bonus > 0 ? 'flex' : 'hidden'
+                                                                                        getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).bonus > 0 ? 'flex' : 'hidden'
                                                                                     )}>
                                                                                         <p className="fadedtext">더보기 골드</p>
                                                                                         <div className="grow flex gap-1 items-center justify-end">
@@ -2028,7 +2030,7 @@ export function ChecklistComponent({
                                                                                                 src="/icons/gold.png" 
                                                                                                 alt="goldicon"
                                                                                                 className="w-[16px] h-[16px]"/>
-                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).bonus.toLocaleString()}</p>
+                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).bonus.toLocaleString()}</p>
                                                                                         </div>
                                                                                     </div>
                                                                                     {diff.isBiweekly ? (
@@ -3310,37 +3312,14 @@ function WeekModalContent({ checklist, index, dispatch, bosses, onClose, selecte
     };
 
     useEffect(() => {
-        if (getTakeGold(checklist[index].checklist) >= 3) {
-            if (Array.from(content)[0] && Array.from(difficulty)[0]) {
-                if (isBiweeklyContent(
-                        checklist[index].checklist, 
-                        Array.from(content)[0].toString(), 
-                        Number(Array.from(difficulty)[0].toString()), 
-                        bosses)
-                ) {
-                    setGold(true);
-                } else {
-                    setGold(false);
-                }
-            } else {
-                setGold(false);
-            }
-        } else {
-            if (Array.from(content)[0] && Array.from(difficulty)[0]) {
-                if (isCheckBiweeklyContent(
-                        checklist[index].checklist, 
-                        Array.from(content)[0].toString(), 
-                        Number(Array.from(difficulty)[0].toString()), 
-                        bosses)
-                ) {
-                    setGold(false);
-                } else {
-                    setGold(true);
-                }
-            } else {
-                setGold(true);
-            }
-        }
+        const selectedContent = Array.from(content)[0];
+        const selectedDifficulty = Array.from(difficulty)[0];
+        setGold(!(selectedContent && selectedDifficulty && isCheckBiweeklyContent(
+            checklist[index].checklist,
+            selectedContent.toString(),
+            Number(selectedDifficulty.toString()),
+            bosses
+        )));
     }, [difficulty]);
 
     return (
@@ -3655,23 +3634,24 @@ type WeekStageEditorProps = {
     bosses: Boss[],
     contentKey: string,
     characterLevel: number,
+    characterCombatPower: number,
+    mode: 'normal' | 'companion' | 'party',
     assignedOnceStages: ReadonlySet<number>,
     stages: ControlStage[],
     setStages: SetStateFn<ControlStage[]>
 }
-function isWeekStageAboveCharacterLevel(boss: Boss | undefined, stage: number, difficulty: string, characterLevel: number) {
+function isWeekStageAboveCharacterLevel(boss: Boss | undefined, stage: number, difficulty: string, characterLevel: number, characterCombatPower: number, mode: 'normal' | 'companion' | 'party') {
     if (difficulty === EMPTY_STAGE_DIFFICULTY) return false;
-    const requiredLevel = boss?.difficulty.find((item) => item.stage === stage && item.difficulty === difficulty)?.level;
-    return requiredLevel !== undefined && requiredLevel > characterLevel;
+    return !canEnterWeekDifficulty(boss, stage, difficulty, mode, characterLevel, characterCombatPower);
 }
 
-function WeekStageEditor({ bosses, contentKey, characterLevel, assignedOnceStages, stages, setStages }: WeekStageEditorProps) {
+function WeekStageEditor({ bosses, contentKey, characterLevel, characterCombatPower, mode, assignedOnceStages, stages, setStages }: WeekStageEditorProps) {
     if (!contentKey) return <></>;
     const boss = getBossesById(bosses, contentKey);
 
     return (
         <>
-            {getWeekStages(bosses, contentKey).map((stage, idx) => (
+            {getWeekStages(bosses, contentKey, mode).map((stage, idx) => (
                 <div key={idx} className="mt-3 rounded-xl border border-gray-200/80 bg-gray-50/60 p-3 dark:border-gray-800 dark:bg-gray-900/50">
                     <h3 className="mb-2 text-sm font-semibold">{stage}관문 난이도</h3>
                     <Tabs
@@ -3687,7 +3667,7 @@ function WeekStageEditor({ bosses, contentKey, characterLevel, assignedOnceStage
                         onSelectionChange={(key) => {
                             const diff = key.toString();
                             if (diff !== EMPTY_STAGE_DIFFICULTY && assignedOnceStages.has(stage)) return;
-                            if (isWeekStageAboveCharacterLevel(boss, stage, diff, characterLevel)) return;
+                            if (isWeekStageAboveCharacterLevel(boss, stage, diff, characterLevel, characterCombatPower, mode)) return;
                             if (stages.length > idx) {
                                 const cloneStages = structuredClone(stages);
                                 if (idx > 0 && cloneStages[idx - 1].difficulty === EMPTY_STAGE_DIFFICULTY) {
@@ -3702,10 +3682,10 @@ function WeekStageEditor({ bosses, contentKey, characterLevel, assignedOnceStage
                                 setStages(cloneStages);
                             }
                         }}>
-                        {getDifficultyByStage(bosses, contentKey, stage).map((diff) => {
-                            const requiredLevel = boss?.difficulty.find((item) => item.stage === stage && item.difficulty === diff)?.level;
+                        {getDifficultyByStage(bosses, contentKey, stage, mode).map((diff) => {
+                            const requirement = boss?.difficulty.find((item) => item.stage === stage && item.difficulty === diff && (item.mode ?? 'normal') === mode);
                             const isAlreadyAssigned = diff !== EMPTY_STAGE_DIFFICULTY && assignedOnceStages.has(stage);
-                            const isLevelLocked = isWeekStageAboveCharacterLevel(boss, stage, diff, characterLevel);
+                            const isLevelLocked = isWeekStageAboveCharacterLevel(boss, stage, diff, characterLevel, characterCombatPower, mode);
                             return (
                                 <Tab
                                     key={diff}
@@ -3713,7 +3693,7 @@ function WeekStageEditor({ bosses, contentKey, characterLevel, assignedOnceStage
                                     title={isAlreadyAssigned || isLevelLocked ? (
                                         <span className="flex flex-col items-center text-default-600 dark:text-default-300">
                                             <span>{diff} · 선택 불가</span>
-                                            <span className="text-[10px] text-default-500 dark:text-default-400">{isAlreadyAssigned ? '원정대에 이미 있음' : `입장 Lv.${requiredLevel?.toLocaleString()} 필요`}</span>
+                                            <span className="text-[10px] text-default-500 dark:text-default-400">{isAlreadyAssigned ? '원정대에 이미 있음' : mode === 'normal' ? `입장 Lv.${requirement?.level.toLocaleString()} 필요` : `전투력 ${requirement?.combatPower?.toLocaleString()} 필요`}</span>
                                         </span>
                                     ) : diff}/>
                             );
@@ -3743,11 +3723,14 @@ function WeekContentComponent({
     const [entries, setEntries] = useState<ReorderEntry<Checklist>[]>([]);
     const [originalEntries, setOriginalEntries] = useState<ReorderEntry<Checklist>[]>([]);
     const [stages, setStages] = useState<ControlStage[]>([]);
+    const [selectedMode, setSelectedMode] = useState<'normal' | 'companion' | 'party'>('normal');
     const [isEditOpen, setEditOpen] = useState(false);
     const [editingIndex, setEditingIndex] = useState(-1);
     const [editStages, setEditStages] = useState<ControlStage[]>([]);
+    const [editMode, setEditMode] = useState<'normal' | 'companion' | 'party'>('normal');
     const isOrderLocked = isOrderDirty || isSavingOrder;
     const characterLevel = checklist[index]?.level ?? 0;
+    const characterCombatPower = checklist[index]?.combatPower ?? 0;
     const availableWeekContents = getWeekContents(bosses, checklist, index);
     const selectedContentKey = Array.from(content)[0]?.toString() ?? '';
     const isSelectedContentAvailable = availableWeekContents.some((item) => item.key === selectedContentKey);
@@ -3804,7 +3787,9 @@ function WeekContentComponent({
         else {
             const findBoss = getBossesById(bosses, Array.from(content)[0].toString());
             if (findBoss) {
-                setStages(createDefaultWeekStages(bosses, Array.from(content)[0].toString()));
+                const mode = findBoss.usesPartyModes ? 'companion' : 'normal';
+                setSelectedMode(mode);
+                setStages(createDefaultWeekStages(bosses, Array.from(content)[0].toString(), mode));
             }
         }
     }, [content, characterLevel]);
@@ -3828,7 +3813,9 @@ function WeekContentComponent({
         }
 
         setEditingIndex(checklistIndex);
-        setEditStages(createWeekStagesFromChecklist(bosses, findBoss.id, targetChecklist.items));
+        const mode = findBoss.usesPartyModes ? (targetChecklist.items[0]?.mode === 'party' ? 'party' : 'companion') : 'normal';
+        setEditMode(mode);
+        setEditStages(createWeekStagesFromChecklist(bosses, findBoss.id, targetChecklist.items, mode));
         setEditOpen(true);
     };
 
@@ -3872,8 +3859,13 @@ function WeekContentComponent({
                             ⠿
                         </span>
                         <div className="grow">
-                            <p className="text-sm font-medium">{item.name}</p>
-                            <p className="mt-0.5 text-xs fadedtext">{printDifficulty(item.items)}</p>
+                            <div className="flex flex-wrap items-center gap-1.5"><p className="text-sm font-medium">{item.name}</p>{item.items.some(stage => stage.mode === 'party') ? <Chip size="sm" radius="sm" color="primary" variant="flat">파티</Chip> : item.items.some(stage => stage.mode === 'companion') ? <Chip size="sm" radius="sm" color="success" variant="flat">동료</Chip> : null}</div>
+                            <p className="mt-0.5 text-xs fadedtext">{item.items.some(stage => stage.mode === 'companion' || stage.mode === 'party')
+                                ? (['companion', 'party', 'normal'] as const).map(mode => {
+                                    const stages = item.items.filter(stage => (stage.mode ?? 'normal') === mode);
+                                    return stages.length ? <span key={mode} className="mr-2">{mode === 'companion' ? '동료 ' : mode === 'party' ? '파티 ' : ''}{printDifficulty(stages)}</span> : null;
+                                })
+                                : printDifficulty(item.items)}</p>
                         </div>
                         <Switch
                             size="sm"
@@ -3960,10 +3952,22 @@ function WeekContentComponent({
                                 <ModalBody className="px-6 py-5">
                                     {editingChecklist && editingBoss ? (
                                         <div className="pb-2">
+                                            {editingBoss.usesPartyModes && <Select label="모드" variant="bordered" selectedKeys={new Set([editMode])}
+                                                onSelectionChange={(keys) => {
+                                                    const mode = Array.from(keys)[0]?.toString();
+                                                    if (mode !== 'companion' && mode !== 'party') return;
+                                                    setEditMode(mode);
+                                                    setEditStages(createDefaultWeekStages(bosses, editingBoss.id, mode));
+                                                }}>
+                                                <SelectItem key="party">파티</SelectItem>
+                                                <SelectItem key="companion">동료</SelectItem>
+                                            </Select>}
                                             <WeekStageEditor
                                                 bosses={bosses}
                                                 contentKey={editingBoss.id}
                                                 characterLevel={characterLevel}
+                                                characterCombatPower={characterCombatPower}
+                                                mode={editMode}
                                                 assignedOnceStages={editingAssignedOnceStages}
                                                 stages={editStages}
                                                 setStages={setEditStages}/>
@@ -3983,7 +3987,7 @@ function WeekContentComponent({
                                         color="primary"
                                         isLoading={isLoadingEdit}
                                         radius="md"
-                                        isDisabled={editStages.length === 0 || editStages[0]?.difficulty === EMPTY_STAGE_DIFFICULTY || editStages.some((stage) => (stage.difficulty !== EMPTY_STAGE_DIFFICULTY && editingAssignedOnceStages.has(stage.stage)) || isWeekStageAboveCharacterLevel(editingBoss ?? undefined, stage.stage, stage.difficulty, characterLevel))}
+                                        isDisabled={editStages.length === 0 || editStages[0]?.difficulty === EMPTY_STAGE_DIFFICULTY || editStages.some((stage) => (stage.difficulty !== EMPTY_STAGE_DIFFICULTY && editingAssignedOnceStages.has(stage.stage)) || isWeekStageAboveCharacterLevel(editingBoss ?? undefined, stage.stage, stage.difficulty, characterLevel, characterCombatPower, editMode))}
                                         onPress={async () => {
                                             if (editingIndex < 0) {
                                                 return;
@@ -4028,10 +4032,10 @@ function WeekContentComponent({
                         <p className="font-semibold">레이드 콘텐츠 추가</p>
                         <p className="mt-0.5 text-xs fadedtext">콘텐츠와 관문별 난이도를 선택하세요.</p>
                     </div>
-                    <Tooltip showArrow content={<div className="w-[240px] p-2"><p className="font-semibold">골드 획득 횟수</p><p className="mt-1 text-xs">골드 콘텐츠는 기본 3회까지 인정되며, 격주 관문은 별도로 반영됩니다.</p></div>}>
+                    <Tooltip showArrow content={<div className="w-[240px] p-2"><p className="font-semibold">골드 지정 레이드</p><p className="mt-1 text-xs">자동 등록은 2개를 선택합니다. 수동으로 더 추가할 수 있습니다.</p></div>}>
                         <div className="flex items-center gap-1 rounded-lg bg-warning-50 px-2.5 py-1.5 text-sm font-medium text-warning-700 dark:bg-warning-950/30 dark:text-warning-400">
                             <img src="/icons/gold.png" alt="goldicon" className="h-4 w-4"/>
-                            {getTakeGold(checklist[index].checklist)}/3
+                            {getTakeGold(checklist[index].checklist)}
                         </div>
                     </Tooltip>
                 </div>
@@ -4048,10 +4052,22 @@ function WeekContentComponent({
                         <SelectItem key={item.key}>{item.name}</SelectItem>
                     ))}
                 </Select>
+                {isSelectedContentAvailable && selectedBoss?.usesPartyModes && <Select label="모드" variant="bordered" selectedKeys={new Set([selectedMode])}
+                    onSelectionChange={(keys) => {
+                        const mode = Array.from(keys)[0]?.toString();
+                        if (mode !== 'companion' && mode !== 'party') return;
+                        setSelectedMode(mode);
+                        setStages(createDefaultWeekStages(bosses, selectedContentKey, mode));
+                    }} className="mt-3">
+                    <SelectItem key="party">파티</SelectItem>
+                    <SelectItem key="companion">동료</SelectItem>
+                </Select>}
                 <WeekStageEditor
                     bosses={bosses}
                     contentKey={isSelectedContentAvailable ? selectedContentKey : ''}
                     characterLevel={characterLevel}
+                    characterCombatPower={characterCombatPower}
+                    mode={selectedMode}
                     assignedOnceStages={assignedOnceStages}
                     stages={stages}
                     setStages={setStages}/>
@@ -4071,7 +4087,7 @@ function WeekContentComponent({
                     radius="md"
                     color="primary"
                     isLoading={isLoadingAdd}
-                    isDisabled={isOrderLocked || !isSelectedContentAvailable || stages.length === 0 || stages[0].difficulty === EMPTY_STAGE_DIFFICULTY || stages.some((stage) => (stage.difficulty !== EMPTY_STAGE_DIFFICULTY && assignedOnceStages.has(stage.stage)) || isWeekStageAboveCharacterLevel(selectedBoss, stage.stage, stage.difficulty, characterLevel))}
+                    isDisabled={isOrderLocked || !isSelectedContentAvailable || stages.length === 0 || stages[0].difficulty === EMPTY_STAGE_DIFFICULTY || stages.some((stage) => (stage.difficulty !== EMPTY_STAGE_DIFFICULTY && assignedOnceStages.has(stage.stage)) || isWeekStageAboveCharacterLevel(selectedBoss, stage.stage, stage.difficulty, characterLevel, characterCombatPower, selectedMode))}
                     onPress={async () => {
                         if (Array.from(content)[0]) {
                             setLoadingAdd(true);

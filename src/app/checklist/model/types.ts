@@ -1,6 +1,7 @@
 export type ControlStage = {
   stage: number;
   difficulty: string;
+  mode?: 'normal' | 'companion' | 'party';
 };
 
 export const OTHER_GOLD_ICON_TYPES = [

@@ -68,6 +68,9 @@ export async function GET(req: NextRequest) {
             await requireAdministrator(req);
             return NextResponse.json(bosses);
         }
+        if (req.nextUrl.searchParams.get('view') === 'checklist') {
+            return NextResponse.json(bosses);
+        }
         return NextResponse.json(bosses.map((boss) => ({
             ...boss,
             difficulty: boss.usesPartyModes ? [] : boss.difficulty.filter((item) => item.mode === 'normal')
