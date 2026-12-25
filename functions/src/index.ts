@@ -166,6 +166,41 @@ export const writeRelicsBookPrice = functions.https.onRequest(async (req, res) =
   }
 })
 
+function koreaDailyResetKey(now = new Date()): string {
+  // UTC + 9 hours (KST), then move the 06:00 reset boundary back to midnight.
+  return new Date(now.getTime() + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function koreaWeeklyResetKey(now = new Date()): string {
+  const cycleDate = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  const daysSinceWednesday = (cycleDate.getUTCDay() - 3 + 7) % 7;
+  cycleDate.setUTCDate(cycleDate.getUTCDate() - daysSinceWednesday);
+  return cycleDate.toISOString().slice(0, 10);
+}
+
+async function resetMembers(
+  docs: admin.firestore.QueryDocumentSnapshot[],
+  marker: 'lastDayChecklistResetKey' | 'lastWeekChecklistResetKey',
+  cycleKey: string,
+  transform: (checklist: any[], member: FirebaseFirestore.DocumentData) => any[],
+  extraFields: Record<string, unknown> = {}
+): Promise<void> {
+  for (let index = 0; index < docs.length; index += 20) {
+    await Promise.all(docs.slice(index, index + 20).map((doc) =>
+      firestore.runTransaction(async (transaction) => {
+        const current = await transaction.get(doc.ref);
+        const data = current.data();
+        if (!data || !Array.isArray(data.checklist) || data[marker] >= cycleKey) return;
+        transaction.update(doc.ref, {
+          checklist: transform(data.checklist, data),
+          [marker]: cycleKey,
+          ...extraFields
+        });
+      })
+    ));
+  }
+}
+
 // 매주 6시에 주간 숙제 초기화 함수
 export const resetWeekChecklist = onRequest({
   timeoutSeconds: 300, // 5분
@@ -174,80 +209,59 @@ export const resetWeekChecklist = onRequest({
 }, async (req, res) => {
   try {
     functions.logger.info("ENTER resetWeekChecklist");
+    const cycleKey = koreaWeeklyResetKey();
     const biweeklyRef = database.ref('/checklist/biweekly');
-    const biweeklySnapshot = await biweeklyRef.once('value');
-    let biweekly: number = Number(biweeklySnapshot.val());
-    biweekly++;
-
-    await biweeklyRef.set(biweekly);
-
+    const stateRef = database.ref('/checklist/weeklyResetState');
+    const previous = Number((await biweeklyRef.once('value')).val());
+    const previousCount = Number.isInteger(previous) && previous >= 0 ? previous : 0;
+    const stateResult = await stateRef.transaction((state: any) => {
+      if (typeof state?.key === 'string' && state.key >= cycleKey) return;
+      const stateCount = Number(state?.count);
+      const base = Number.isInteger(stateCount) && stateCount >= 0
+        ? Math.max(previousCount, stateCount) : previousCount;
+      return { key: cycleKey, count: base + 1 };
+    });
+    const weeklyState = stateResult.snapshot.val();
+    if (weeklyState?.key > cycleKey) {
+      res.status(200).send('Newer weekly reset already started');
+      return;
+    }
+    const biweekly = Number(weeklyState?.count);
+    if (!Number.isInteger(biweekly)) throw new Error('Invalid weekly reset counter');
+    await biweeklyRef.transaction((current: any) => {
+      const value = Number(current);
+      return Number.isInteger(value) && value > biweekly ? value : biweekly;
+    });
     const membersRef = firestore.collection('members');
     const snapshot = await membersRef.get();
-
-    const updates: any[] = [];
-
-    snapshot.forEach(doc => {
-        const data = doc.data();
-        const checklist = data.checklist;
-        if (!Array.isArray(checklist)) return;
-
-        const updatedChecklist = checklist.map(section => {
-            const checklistSection = Array.isArray(section.checklist) ? section.checklist : [];
-            const weeklist = Array.isArray(section.weeklist) ? section.weeklist : [];
-            const updatedSection = {
-                ...section,
-                checklist: checklistSection.map((item: any) => {
-                  const itemsSection = Array.isArray(item.items) ? item.items : [];
-                  return {
-                      ...item,
-                      items: itemsSection.map((it: any) => {
-                        let isDisable = it.isDisable;
-                        let isBiweekly = it.isBiweekly ?? false;
-                        if (!isDisable) {
-                          if (it.isCheck && isBiweekly && biweekly%2 === 1) {
-                            isDisable = true;
-                          }
-                        }
-                        if (biweekly%2 === 0) {
-                          isDisable = false;
-                        }
-                        return {
-                          ...it,
-                          isCheck: false,
-                          isDisable: isDisable
-                        }
-                      })
-                  }
-                }),
-                otherGold: 0,
-                otherGoldRecords: [],
-                hallsHourglassCheck: false,
-                paradiseCheck: false,
-                weeklist: weeklist.map((list: any) => ({
-                    ...list,
-                    isCheck: false
-                }))
-            }
-            return updatedSection;
-        });
-        const docRef = membersRef.doc(doc.id);
-        updates.push({
-          ref: docRef,
-          data : { checklist: updatedChecklist }
-        });
-    });
-
-    for (let i = 0; i < updates.length; i += 450) {
-      const chunk = updates.slice(i, i+450);
-      const batch = firestore.batch();
-      for (const u of chunk) {
-        batch.update(u.ref, u.data);
-      }
-      await batch.commit();
-    } 
+    await resetMembers(snapshot.docs, 'lastWeekChecklistResetKey', cycleKey, (checklist) =>
+      checklist.map((section) => {
+        if (!section || typeof section !== 'object') return section;
+        return {
+          ...section,
+          checklist: (Array.isArray(section.checklist) ? section.checklist : []).map((item: any) => {
+            if (!item || typeof item !== 'object') return item;
+            return {
+              ...item,
+              items: (Array.isArray(item.items) ? item.items : []).map((it: any) => {
+                if (!it || typeof it !== 'object') return it;
+                let isDisable = it.isDisable === true;
+                if (biweekly % 2 === 1 && !isDisable && it.isCheck && it.isBiweekly) isDisable = true;
+                if (biweekly % 2 === 0) isDisable = false;
+                return { ...it, isCheck: false, isDisable };
+              })
+            };
+          }),
+          otherGold: 0,
+          otherGoldRecords: [],
+          paradiseCheck: false,
+          weeklist: (Array.isArray(section.weeklist) ? section.weeklist : []).map((item: any) =>
+            item && typeof item === 'object' ? { ...item, isCheck: false } : item)
+        };
+      }));
 
     functions.logger.info('resetWeekChecklist success');
-    res.status(200).send('Daily reset complete');
+    res.status(200).send('Weekly reset complete');
   } catch (error) {
     console.error('Reset failed:', error);
     functions.logger.error('resetWeekChecklist failed', error as any);
@@ -263,71 +277,39 @@ export const resetDayChecklist = onRequest({
 }, async (req, res) => {
   try {
     functions.logger.info("ENTER resetDayChecklist");
+    const cycleKey = koreaDailyResetKey();
     const membersRef = firestore.collection('members');
     const snapshot = await membersRef.get();
-
-    const updates: any[] = [];
-
-    snapshot.forEach(doc => {
-        const data = doc.data();
-        const checklist = data.checklist;
-        if (!Array.isArray(checklist)) return;
-
-        const updatedChecklist = checklist.map(section => {
-            const day = section.day || {};
+    await resetMembers(snapshot.docs, 'lastDayChecklistResetKey', cycleKey, (checklist, member) =>
+      checklist.map(section => {
+            if (!section || typeof section !== 'object') return section;
+            const day = section.day && typeof section.day === 'object' ? section.day : {};
             const daylist = Array.isArray(section.daylist) ? section.daylist : [];
-
-            const currentDungeonBonus = day.dungeonBouus ?? 0;
-            const currentBossBonus = day.bossBonus ?? 0;
-            const currentQuestBonus = day.questBonus ?? 0;
-
-            const dungeon = day.dungeon ?? 0;
-            const boss = day.boss ?? 0;
-            const quest = day.quest ?? 0;
-
-            let newDungeonBonus = currentDungeonBonus + (1 - dungeon) * 20;
-            newDungeonBonus = Math.min(newDungeonBonus, 200);
-
-            let newBossBonus = currentBossBonus + (1 - boss) * 10;
-            newBossBonus = Math.min(newBossBonus, 100);
-
-            let newQuestBonus = currentQuestBonus + (3 - quest) * 10;
-            newQuestBonus = Math.min(newQuestBonus, 100);
+            const adventure = Number.isInteger(day.adventure) ? Math.min(5, Math.max(0, day.adventure)) : 0;
+            const previousRest = typeof day.adventureRest === 'number' && Number.isFinite(day.adventureRest)
+                ? Math.min(10, Math.max(0, Math.round(day.adventureRest * 2) / 2)) : 0;
+            const isLegacyDaySchema = Number(member.daySchemaVersion ?? 1) < 2;
+            const newAdventureRest = isLegacyDaySchema ? 0 : Math.min(10, previousRest + (5 - adventure) * 0.5);
+            const quest = Number.isInteger(day.quest) ? Math.min(3, Math.max(0, day.quest)) : 0;
+            const currentQuestBonus = typeof day.questBonus === 'number' && Number.isFinite(day.questBonus)
+                ? Math.min(100, Math.max(0, day.questBonus)) : 0;
+            const newQuestBonus = Math.min(100, currentQuestBonus + (3 - quest) * 10);
             const updatedSection = {
                 ...section,
                 day: {
-                    dungeon: 0,
-                    dungeonBouus: newDungeonBonus,
-                    dungeonUsing: 0,
-                    boss: 0,
-                    bossBonus: newBossBonus,
-                    bossUsing: 0,
+                    adventure: 0,
+                    adventureRest: newAdventureRest,
+                    adventureUsing: 0,
+                    adventureRestUses: [],
                     quest: 0,
                     questBonus: newQuestBonus,
                     questUsing: 0
                 },
-                daylist: daylist.map((item: any) => ({
-                    ...item,
-                    isCheck: false
-                }))
+                daylist: daylist.map((item: any) => item && typeof item === 'object'
+                    ? { ...item, isCheck: false } : item)
             }
             return updatedSection;
-        });
-        const docRef = membersRef.doc(doc.id);
-        updates.push({
-          ref: docRef,
-          data : { checklist: updatedChecklist }
-        });
-    });
-
-    for (let i = 0; i < updates.length; i += 450) {
-      const chunk = updates.slice(i, i+450);
-      const batch = firestore.batch();
-      for (const u of chunk) {
-        batch.update(u.ref, u.data);
-      }
-      await batch.commit();
-    } 
+        }), { daySchemaVersion: 2 });
 
     functions.logger.info('resetDayChecklist success');
     res.status(200).send('Daily reset complete');

@@ -24,13 +24,10 @@ import {
     getChecklistContentGoldSummary,
     getCompleteBoundGoldCharacter,
     getCompleteGoldCharacter,
-    getDayName,
     getIndexByNickname,
     getSimpleBossName,
     getTextColorByDifficulty,
-    getTypeDayValue,
     handleDayListCheck,
-    handleHallsHourglassCheck,
     handleParadiseCheck,
     handleWeekBonusCheckStage,
     handleWeekCheckAll,
@@ -41,6 +38,7 @@ import {
 } from "../lib/checklistFeat";
 import { getOtherGoldTotal } from "../lib/otherGold";
 import JobEmblemIcon from "@/Icons/JobEmblemIcon";
+import AttackIcon from "@/Icons/AttackIcon";
 import ParadiseIcon from "@/Icons/ParadiseIcon";
 import OtherGoldManager from "./OtherGoldManager";
 import AnimatedNumber from "./AnimatedNumber";
@@ -84,6 +82,9 @@ function getStageButtonClass(difficulty: string, disabled: boolean, active: bool
         ? 'border-transparent bg-green-200 text-green-900 hover:bg-green-300/80 dark:bg-green-900/80 dark:text-green-100 dark:hover:bg-green-800/80'
         : 'border-slate-200 bg-white text-green-700 hover:border-green-300 hover:bg-green-50 dark:border-slate-700 dark:bg-[#202025] dark:text-green-300 dark:hover:border-green-500/60 dark:hover:bg-green-950/50';
     if (difficulty.includes('하드') || difficulty.includes('2단계')) return active
+        ? 'border-transparent bg-orange-200 text-orange-900 hover:bg-orange-300/80 dark:bg-orange-900/80 dark:text-orange-100 dark:hover:bg-orange-800/80'
+        : 'border-slate-200 bg-white text-orange-600 hover:border-orange-300 hover:bg-orange-50 dark:border-slate-700 dark:bg-[#202025] dark:text-orange-300 dark:hover:border-orange-500/60 dark:hover:bg-orange-950/50';
+    if (difficulty.includes('마스터')) return active
         ? 'border-transparent bg-red-200 text-red-900 hover:bg-red-300/80 dark:bg-red-900/80 dark:text-red-100 dark:hover:bg-red-800/80'
         : 'border-slate-200 bg-white text-red-600 hover:border-red-300 hover:bg-red-50 dark:border-slate-700 dark:bg-[#202025] dark:text-red-300 dark:hover:border-red-500/60 dark:hover:bg-red-950/50';
     if (difficulty.includes('더퍼스트') || difficulty.includes('나이트메어') || difficulty.includes('3단계')) return active
@@ -98,38 +99,17 @@ function getStageFrameClass(difficulty: string, bonusMode: boolean) {
     if (bonusMode) return 'border-amber-400 dark:border-amber-400/70';
     if (difficulty.includes('싱글') || difficulty.includes('매칭')) return 'border-blue-400 dark:border-blue-400/70';
     if (difficulty.includes('노말') || difficulty.includes('1단계')) return 'border-green-400 dark:border-green-400/70';
-    if (difficulty.includes('하드') || difficulty.includes('2단계')) return 'border-red-400 dark:border-red-400/70';
+    if (difficulty.includes('하드') || difficulty.includes('2단계')) return 'border-orange-400 dark:border-orange-400/70';
+    if (difficulty.includes('마스터')) return 'border-red-400 dark:border-red-400/70';
     if (difficulty.includes('더퍼스트') || difficulty.includes('나이트메어') || difficulty.includes('3단계')) return 'border-purple-400 dark:border-purple-400/70';
     return 'border-gray-400 dark:border-gray-400/70';
 }
 
-function HourglassIcon() {
-    return (
-        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M6 3h12M6 21h12M8 3c0 4 1.5 6 4 9-2.5 3-4 5-4 9M16 3c0 4-1.5 6-4 9 2.5 3 4 5 4 9"/>
-        </svg>
-    );
+function StageModeIcon({ mode }: { mode: 'companion' | 'party' }) {
+    if (mode === 'companion') return <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="4.5" y="4.5" width="11" height="11" rx="2"/><rect x="7" y="7" width="6" height="6" rx="1"/><path d="M7 1.5v3m6-3v3M7 15.5v3m6-3v3M1.5 7h3m-3 6h3m11-6h3m-3 6h3"/></svg>;
+    return <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="7" cy="6" r="2.3"/><circle cx="14" cy="7" r="2"/><path d="M2.5 16v-1.5a4.5 4.5 0 0 1 9 0V16H2.5Zm9.5-5.3a3.6 3.6 0 0 1 5.5 3.1V16h-4"/></svg>;
 }
 
-function DailyContentIcon({ type }: { type: '전선' | '가디언' }) {
-    const image = type === '전선' ? '/icons/chaos-rift.png' : '/icons/guardian-daily.png';
-    const size = type === '전선' ? 'contain' : '150%';
-    return (
-        <span
-            aria-hidden="true"
-            className="block h-6 w-6 bg-current"
-            style={{
-                maskImage: `url(${image})`,
-                WebkitMaskImage: `url(${image})`,
-                maskSize: size,
-                WebkitMaskSize: size,
-                maskPosition: 'center',
-                WebkitMaskPosition: 'center',
-                maskRepeat: 'no-repeat',
-                WebkitMaskRepeat: 'no-repeat'
-            }}/>
-    );
-}
 
 function OtherTasksPopover({
     label,
@@ -195,50 +175,37 @@ function OtherTasksPopover({
     );
 }
 
-function DailyContentCell({
-    character,
-    checklist,
-    characterIndex,
-    dispatch
-}: {
+function DailyContentCell({ character, checklist, characterIndex, dispatch }: {
     character: CheckCharacter;
     checklist: CheckCharacter[];
     characterIndex: number;
     dispatch: AppDispatch;
 }) {
+    const completed = character.day.adventure ?? 0;
+    const rest = character.day.adventureRest ?? 0;
+    const restSlots = Math.min(5, Math.floor(rest + (character.day.adventureRestUses?.length ?? character.day.adventureUsing ?? 0)));
     return (
         <div className="flex h-full min-h-20 flex-col divide-y divide-default-200 dark:divide-white/10">
-            {(['전선', '가디언'] as const).map(type => {
-                const dayValue = getTypeDayValue(character, type);
-                const isChecked = dayValue.value > 0;
-                const restStep = type === '전선' ? 40 : 20;
-                const restDots = Math.min(5, Math.max(0, Math.floor(dayValue.restValue / restStep)));
-                const label = getDayName(type, character.level);
-                return (
-                    <button
-                        key={type}
-                        type="button"
-                        onClick={useOnClickDayCheck(checklist, character.nickname, type, character.day, dispatch)}
-                        aria-label={`${character.nickname} ${label} ${isChecked ? '완료 해제' : '완료'} · 휴식 게이지 ${dayValue.restValue}`}
-                        aria-pressed={isChecked}
-                        className={clsx(
-                            "flex min-h-0 w-full flex-1 cursor-pointer items-center justify-between gap-1 px-2 text-[10px] font-semibold leading-none transition-colors duration-[400ms] ease-out motion-reduce:transition-none",
-                            type === '전선'
-                                ? isChecked ? "bg-purple-600 text-white hover:bg-purple-700" : "bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-950/50 dark:text-purple-300 dark:hover:bg-purple-900/60"
-                                : isChecked ? "bg-red-600 text-white hover:bg-red-700" : "bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/50 dark:text-red-300 dark:hover:bg-red-900/60"
-                        )}>
-                        <span className="flex min-w-0 items-center gap-1"><span className="shrink-0 [&>span]:h-3 [&>span]:w-3"><DailyContentIcon type={type}/></span><span className="truncate">{label}</span></span>
-                        {restDots > 0 && <span aria-label={`휴식 ${restDots}개`} className="flex shrink-0 items-center gap-0.5">{Array.from({ length: restDots }, (_, index) => <span key={index} className="h-1 w-1 rounded-full bg-green-500"/>)}</span>}
-                    </button>
-                );
-            })}
-            {character.daylist.length > 0 && (
-                <OtherTasksPopover label="일일 기타 숙제" items={character.daylist} onCheck={index => handleDayListCheck(checklist, characterIndex, index, dispatch)} isFixedCell/>
-            )}
+            <div className="flex min-h-16 flex-col justify-center text-xs">
+                <div className="flex items-center justify-between gap-1 px-2 py-1"><span className="truncate font-semibold">모험가 의뢰</span><span className="shrink-0 text-default-500">휴식 {rest.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span></div>
+                <div className="grid grid-cols-5 border-y border-default-200 dark:!border-[#353535]">
+                    {Array.from({ length: 5 }, (_, index) => {
+                        const isCompleted = completed > index;
+                        const hasRest = index < restSlots;
+                        return <button key={index} type="button"
+                            aria-label={`${character.nickname} 모험가 의뢰 ${index + 1}회 ${isCompleted ? '완료 해제' : '완료'}${hasRest && !isCompleted ? ', 휴식 가능' : ''}`}
+                            aria-pressed={isCompleted}
+                            onClick={useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === index + 1 ? index : index + 1)}
+                            className={clsx('flex h-7 min-w-0 cursor-pointer items-center justify-center border-r border-default-200 last:border-r-0 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-success dark:!border-[#353535]', isCompleted ? 'bg-green-200 hover:bg-green-300 dark:!bg-[#165c3a] dark:hover:!bg-[#1b7147]' : 'hover:bg-green-50 dark:hover:!bg-[#292929]')}>
+                            {hasRest && !isCompleted ? <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green-500 dark:bg-green-400"/> : null}
+                        </button>;
+                    })}
+                </div>
+            </div>
+            {character.daylist.length > 0 && <OtherTasksPopover label="일일 기타 숙제" items={character.daylist} onCheck={index => handleDayListCheck(checklist, characterIndex, index, dispatch)} isFixedCell/>}
         </div>
     );
 }
-
 function DelayedStageTooltip({ children, content }: { children: ReactNode; content: ReactNode }) {
     const [isOpen, setIsOpen] = useState(false);
     const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -345,7 +312,7 @@ function WeeklyContentCell({
             </div>
             <div className="flex w-full gap-1.5">
                 {content.items.map((item, itemIndex) => {
-                    const stageGold = getBossGoldByContent(bosses, content.name, item.stage, item.difficulty);
+                    const stageGold = getBossGoldByContent(bosses, content.name, item.stage, item.difficulty, item.mode);
                     const isActive = isBonusModeEnabled ? item.isBonus : item.isCheck;
                     const showBonusDot = item.isBonus && stageGold.bonus > 0;
                     return (
@@ -407,10 +374,10 @@ function WeeklyContentCell({
                                     getStageButtonClass(item.difficulty, item.isDisable, isActive, isBonusModeEnabled)
                                 )}
                                 aria-pressed={isActive}
-                                aria-label={`${content.name} ${item.stage} ${isBonusModeEnabled ? (item.isBonus ? '더보기 해제' : '더보기') : (item.isCheck ? '완료 해제' : '완료')}`}>
+                                aria-label={`${content.name} ${item.stage}관문 ${isBonusModeEnabled ? (item.isBonus ? '더보기 해제' : '더보기') : (item.isCheck ? '완료 해제' : '완료')}`}>
                                 <span aria-hidden="true" className={clsx("pointer-events-none absolute -inset-px z-10 rounded-md border transition-[clip-path] duration-[400ms] ease-out motion-reduce:transition-none", getStageFrameClass(item.difficulty, isBonusModeEnabled))} style={{ clipPath: isActive && !item.isDisable ? 'inset(0 0 0 0)' : 'inset(0 100% 0 0)' }}/>
                                 <span aria-hidden="true" className="flex h-3 w-3 shrink-0 items-center justify-center">
-                                    {isActive ? <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 8 3 3 7-7"/></svg> : <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60"/>}
+                                    {item.mode === 'companion' || item.mode === 'party' ? <StageModeIcon mode={item.mode}/> : isActive ? <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m3 8 3 3 7-7"/></svg> : <span className="h-1.5 w-1.5 rounded-full bg-current opacity-60"/>}
                                 </span>
                                 <span>{item.stage}</span>
                                 {showBonusDot ? <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-amber-300 ring-1 ring-amber-600/60 dark:bg-amber-300 dark:ring-amber-100/30"/> : null}
@@ -424,19 +391,10 @@ function WeeklyContentCell({
 }
 
 function FixedWeeklyCell({ character, checklist, characterIndex, dispatch }: { character: CheckCharacter; checklist: CheckCharacter[]; characterIndex: number; dispatch: AppDispatch }) {
-    const showHourglass = character.level >= 1730 && character.hallsHourglassVisible !== false;
     const showParadise = character.level >= 1640 && character.paradiseVisible !== false;
     return (
         <div className="flex h-full min-h-20 flex-col divide-y divide-default-200 dark:divide-white/10">
             {character.weeklist.length > 0 && <OtherTasksPopover label="주간 기타 숙제" items={character.weeklist} onCheck={index => handleWeekListCheck(checklist, characterIndex, index, dispatch)} isFixedCell/>}
-            {showHourglass ? (
-                    <button
-                        type="button"
-                        onClick={() => void handleHallsHourglassCheck(checklist, character.nickname, !(character.hallsHourglassCheck ?? false), dispatch)}
-                        className={clsx("flex min-h-0 w-full flex-1 cursor-pointer items-center justify-center gap-1 px-1 text-[11px] font-semibold leading-none transition-colors duration-[400ms] ease-out motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500", character.hallsHourglassCheck ? "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400" : "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/50 dark:text-blue-300 dark:hover:bg-blue-900/60")}
-                        aria-pressed={character.hallsHourglassCheck ?? false}
-                        aria-label={`${character.nickname} 할의 모래시계`}><span className="shrink-0 [&_svg]:h-4 [&_svg]:w-4"><HourglassIcon/></span>모래시계</button>
-            ) : null}
             {showParadise ? (
                     <button
                         type="button"
@@ -445,7 +403,7 @@ function FixedWeeklyCell({ character, checklist, characterIndex, dispatch }: { c
                         aria-pressed={character.paradiseCheck ?? false}
                         aria-label={`${character.nickname} 낙원`}><ParadiseIcon className="h-4 w-4"/>낙원</button>
             ) : null}
-            {character.weeklist.length === 0 && !showHourglass && !showParadise ? <span className="flex flex-1 items-center justify-center text-[10px] text-default-400">콘텐츠 없음</span> : null}
+            {character.weeklist.length === 0 && !showParadise ? <span className="flex flex-1 items-center justify-center text-[10px] text-default-400">콘텐츠 없음</span> : null}
         </div>
     );
 }
@@ -606,8 +564,8 @@ export default function ChecklistTableView({
                     const remainingRaids = eligibleRaids.filter(content => content.items.some(stage => !stage.isDisable && !stage.isCheck));
                     const goldRaids = eligibleRaids.filter(content => content.isGold);
                     const requiredRaids = completionSettings.includeNonGoldRaidsForCompletion || goldRaids.length === 0 ? eligibleRaids : goldRaids;
-                    const completionTargets = requiredRaids.length + Number(!!completionSettings.includeHourglassForCompletion && character.level >= 1730 && character.hallsHourglassVisible !== false) + Number(!!completionSettings.includeParadiseForCompletion && character.level >= 1640 && character.paradiseVisible !== false);
-                    const isCharacterComplete = completionTargets > 0 && requiredRaids.every(content => !content.items.some(stage => !stage.isDisable && !stage.isCheck)) && (!completionSettings.includeHourglassForCompletion || character.level < 1730 || character.hallsHourglassVisible === false || !!character.hallsHourglassCheck) && (!completionSettings.includeParadiseForCompletion || character.level < 1640 || character.paradiseVisible === false || !!character.paradiseCheck);
+                    const completionTargets = requiredRaids.length + Number(!!completionSettings.includeParadiseForCompletion && character.level >= 1640 && character.paradiseVisible !== false);
+                    const isCharacterComplete = completionTargets > 0 && requiredRaids.every(content => !content.items.some(stage => !stage.isDisable && !stage.isCheck)) && (!completionSettings.includeParadiseForCompletion || character.level < 1640 || character.paradiseVisible === false || !!character.paradiseCheck);
                     return (
                         <div key={character.nickname} className="border-b border-default-200 dark:border-white/10">
                             <div className="relative grid grid-cols-[280px_minmax(0,1fr)_148px]">
@@ -621,7 +579,7 @@ export default function ChecklistTableView({
                                             <JobEmblemIcon job={character.job} size={38} className="shrink-0"/>
                                             <div className="min-w-0 grow">
                                                 <p className={clsx("truncate font-semibold", character.nickname.length >= 12 ? "text-[15px]" : "text-sm")}>{character.nickname}</p>
-                                                <p className="mt-0.5 truncate text-[11px] text-default-500">Lv.{character.level} · {character.job}</p>
+                                                <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-default-500">Lv.{character.level}<AttackIcon size={10} className="shrink-0"/><span className="text-danger">{(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span> · {character.job}</p>
                                                 <div className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-warning-700 dark:text-warning-400">
                                                     {character.isGold && <img src="/icons/gold.png" alt="" className="h-3.5 w-3.5"/>}
                                                     <AnimatedNumber value={getCompleteGoldCharacter(bosses, character) + getOtherGoldTotal(character)}/>
@@ -643,7 +601,7 @@ export default function ChecklistTableView({
                                                 <JobEmblemIcon job={character.job} size={32} className="shrink-0"/>
                                                 <div className="min-w-0">
                                                     <p className="truncate text-sm font-semibold text-foreground">{character.nickname}</p>
-                                                    <p className="text-[11px] text-default-500">Lv.{character.level} · {character.job}</p>
+                                                    <p className="flex items-center gap-1 text-[11px] text-default-500">Lv.{character.level}<AttackIcon size={10} className="shrink-0"/><span className="text-danger">{(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span> · {character.job}</p>
                                                 </div>
                                             </div>
                                             <div className="px-4">

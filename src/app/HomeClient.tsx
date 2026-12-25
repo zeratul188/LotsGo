@@ -3,12 +3,11 @@ import NotLoginComponent from "./home/ui/NotLoginForm";
 import UpdateComponent from "./home/ui/UpdateForm";
 import { TodoComponent } from "./home/ui/TodoForm";
 import { useMobileQuery } from "@/utiils/utils";
-import CalendarComponent, { ContentData } from "./home/ui/CalendarForm";
+import NewsForm from "./home/ui/NewsForm";
 import ChecklistComponent from "./home/ui/ChecklistForm";
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import type { Island, IslandData, LostarkEvent, MajorUpdate, Notice } from "./home/model/types";
-import dayjs from "dayjs";
+import type { LostarkEvent, MajorUpdate, Notice } from "./home/model/types";
 import Script from "next/script";
 import { useSelector } from "react-redux";
 import { RootState } from "./store/store";
@@ -19,17 +18,11 @@ const BoxAd = dynamic(() => import('./ad/BoxAd'), { ssr: false });
 const TwoLineAd = dynamic(() => import('./ad/TwoLineAd'), { ssr: false });
 
 type HomeProps = {
-  gate: ContentData | null;
-  boss: ContentData | null;
-  islands: Island[];
-  islandTime: string | null;
-  islandDatas: IslandData[],
-  isInspection: boolean;
   notices: Notice[];
   events: LostarkEvent[];
   majorUpdates: MajorUpdate[];
 };
-export default function HomeClient({ gate, boss, islands, islandTime, islandDatas, isInspection, notices, events, majorUpdates }: HomeProps) {
+export default function HomeClient({ notices, events, majorUpdates }: HomeProps) {
     const isMobile = useMobileQuery();
     const [isLoaded, setLoaded] = useState(false);
     const [isShowAd, setShowAd] = useState(false);
@@ -48,13 +41,7 @@ export default function HomeClient({ gate, boss, islands, islandTime, islandData
             )}
             {isCheckedToken && isLogined ? <TodoComponent/> : null}
             <DiscordBotInvite/>
-            <CalendarComponent
-                gate={gate}
-                boss={boss}
-                islands={islands}
-                islandTime={dayjs(islandTime)}
-                islandDatas={islandDatas}
-                isInspection={isInspection}
+            <NewsForm
                 notices={notices}
                 events={events}
                 setLoaded={setLoaded} 

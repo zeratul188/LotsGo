@@ -2,8 +2,11 @@ import { normalizeChecklist } from "@/app/checklist/lib/normalizeChecklist";
 import { selectChecklistCharacterFields } from "@/app/checklist/lib/selectChecklistCharacterFields";
 import { CheckCharacter, Day } from "@/app/store/checklistSlice";
 import { firestore } from "@/utiils/firebase";
-import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
+import { collection, doc, getDocs, query, runTransaction, updateDoc, where } from "firebase/firestore";
 import { NextRequest, NextResponse } from "next/server";
+import jwt from "jsonwebtoken";
+
+const JWT_SECRET = process.env.LOSTARK_JWT_SECRET!;
 
 export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
@@ -48,6 +51,107 @@ export async function POST(req: NextRequest) {
         let characterIndex = -1, checklistIndex = -1, listIndex = -1;
         
         switch(body.type) {
+            case 'migrate-day-v2': {
+                const authHeader = req.headers.get('authorization');
+                if (!authHeader?.startsWith('Bearer ')) return NextResponse.json({ error: 'Login required.' }, { status: 401 });
+                let decoded: { id: string, sessionId: string };
+                try {
+                    decoded = jwt.verify(authHeader.slice(7), JWT_SECRET) as { id: string, sessionId: string };
+                } catch {
+                    return NextResponse.json({ error: 'Invalid login token.' }, { status: 401 });
+                }
+                if (!decoded.id || !decoded.sessionId || decoded.id !== id) return NextResponse.json({ error: 'Member mismatch.' }, { status: 403 });
+                const { adminDB } = await import('@/utiils/firebaseAdmin');
+                const sessionSnapshot = await adminDB.collection('sessions').doc(decoded.sessionId).get();
+                if (!sessionSnapshot.exists || sessionSnapshot.data()?.revoked || sessionSnapshot.data()?.userId !== decoded.id) {
+                    return NextResponse.json({ error: 'Session expired.' }, { status: 401 });
+                }
+                const result = await runTransaction(firestore, async transaction => {
+                    const currentSnapshot = await transaction.get(docRef);
+                    const current = currentSnapshot.data();
+                    if (!current) return null;
+                    if (Number(current.daySchemaVersion ?? 1) >= 2) return normalizeChecklist(current.checklist);
+                    const migrated = normalizeChecklist(current.checklist).map(character => ({
+                        ...character,
+                        day: { adventure: 0, adventureRest: 0, adventureUsing: 0, adventureRestUses: [], quest: character.day.quest ?? 0, questBonus: character.day.questBonus ?? 0, questUsing: character.day.questUsing ?? 0 }
+                    }));
+                    transaction.update(docRef, { checklist: selectChecklistCharacterFields(migrated), daySchemaVersion: 2 });
+                    return migrated;
+                });
+                if (!result) return NextResponse.json({ error: 'Member not found.' }, { status: 404 });
+                return NextResponse.json({ checklist: result, daySchemaVersion: 2 });
+            }
+            case 'migrate-checklist-v2':
+            case 'migrate-checklist-v3': {
+                const targetVersion = body.type === 'migrate-checklist-v3' ? 3 : 2;
+                const authHeader = req.headers.get('authorization');
+                if (!authHeader?.startsWith('Bearer ')) {
+                    return NextResponse.json({ error: 'Login required.' }, { status: 401 });
+                }
+                let decoded: { id: string, sessionId: string };
+                try {
+                    decoded = jwt.verify(authHeader.slice(7), JWT_SECRET) as { id: string, sessionId: string };
+                } catch {
+                    return NextResponse.json({ error: 'Invalid login token.' }, { status: 401 });
+                }
+                if (!decoded.id || !decoded.sessionId || decoded.id !== id) {
+                    return NextResponse.json({ error: 'Member mismatch.' }, { status: 403 });
+                }
+                const { adminDB } = await import('@/utiils/firebaseAdmin');
+                const sessionSnapshot = await adminDB.collection('sessions').doc(decoded.sessionId).get();
+                const session = sessionSnapshot.data();
+                if (!sessionSnapshot.exists || session?.revoked || session?.userId !== decoded.id) {
+                    return NextResponse.json({ error: 'Session expired.' }, { status: 401 });
+                }
+                const proposed = selectChecklistCharacterFields(body.newChecklist);
+                if (!Array.isArray(body.newChecklist) || !Array.isArray(body.previousChecklist)
+                    || proposed.some((character) => !character.nickname || !Array.isArray(character.checklist))) {
+                    return NextResponse.json({ error: 'Invalid checklist migration request.' }, { status: 400 });
+                }
+                const result = await runTransaction(firestore, async (transaction) => {
+                    const currentSnapshot = await transaction.get(docRef);
+                    const current = currentSnapshot.data();
+                    if (!current) return 'missing';
+                    if (Number(current.checklistSchemaVersion ?? 1) >= targetVersion) return 'current';
+                    if (getChecklistSnapshotKey(current.checklist) !== getChecklistSnapshotKey(body.previousChecklist)) return 'changed';
+                    const stored = Array.isArray(current.checklist) ? current.checklist as CheckCharacter[] : [];
+                    const byNickname = new Map(proposed.map((character) => [character.nickname, character]));
+                    if (byNickname.size !== proposed.length || stored.length !== proposed.length
+                        || stored.some((character) => !byNickname.has(character.nickname))) return 'changed';
+                    const next = stored.map((character) => ({
+                        ...character,
+                        checklist: byNickname.get(character.nickname)!.checklist
+                    }));
+                    transaction.update(docRef, {
+                        checklist: selectChecklistCharacterFields(next),
+                        checklistSchemaVersion: targetVersion
+                    });
+                    return 'saved';
+                });
+                if (result === 'missing') return NextResponse.json({ error: 'Member not found.' }, { status: 404 });
+                if (result === 'current') return NextResponse.json({ error: 'Checklist migration already completed.' }, { status: 409 });
+                if (result === 'changed') return NextResponse.json({ error: 'Character list changed. Reload and try again.' }, { status: 409 });
+                return NextResponse.json({ message: 'Checklist migrated.', schemaVersion: targetVersion }, { status: 200 });
+            }
+            case 'update-combat-power': {
+                const nickname = typeof body.nickname === 'string' ? body.nickname.trim() : '';
+                const combatPower = body.combatPower;
+                if (!nickname || typeof combatPower !== 'number' || !Number.isFinite(combatPower)
+                    || combatPower < 0 || combatPower > 999999999
+                    || Math.abs(combatPower * 100 - Math.round(combatPower * 100)) > 1e-8) {
+                    return NextResponse.json({ error: 'Invalid combat power request.' }, { status: 400 });
+                }
+                const storedChecklist = (targetDoc.data().checklist ?? []) as CheckCharacter[];
+                const characterIndex = findIndexByNickname(storedChecklist, nickname);
+                if (characterIndex === -1) {
+                    return NextResponse.json({ error: 'Character not found.' }, { status: 404 });
+                }
+                const nextChecklist = storedChecklist.map((character, index) => index === characterIndex
+                    ? { ...character, combatPower: Math.round(combatPower * 100) / 100 }
+                    : character);
+                await updateChecklist(nextChecklist);
+                return NextResponse.json({ message: 'Combat power saved.' }, { status: 200 });
+            }
             case 'update-memo': {
                 const nickname = typeof body.nickname === 'string' ? body.nickname : '';
                 const memo = typeof body.memo === 'string' ? body.memo.trim() : null;
@@ -154,7 +258,7 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json({ message: 'Fixed content visibility saved.' }, { status: 200 });
             }
             case 'init':
-                await updateChecklist(checklist);
+                await updateDoc(docRef, { checklist, checklistSchemaVersion: 3, daySchemaVersion: 2 });
                 return NextResponse.json({ message: '데이터 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'edit-day':
                 const day: Day = body.day;
@@ -308,6 +412,10 @@ function findIndexByNickname(
     nickname: string
 ): number {
     return characters.findIndex((item) => item.nickname === nickname);
+}
+
+function getChecklistSnapshotKey(value: unknown): string {
+    return JSON.stringify(normalizeChecklist(value).sort((a, b) => a.nickname.localeCompare(b.nickname)));
 }
 
 function countContentItems(items: unknown[], contentType: 'checklist' | 'weeklist' | 'daylist'): Map<string, number> {

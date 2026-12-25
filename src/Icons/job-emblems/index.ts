@@ -30,6 +30,7 @@ import JobEmblem27 from "./generated/JobEmblem27";
 import JobEmblem28 from "./generated/JobEmblem28";
 import JobEmblem29 from "./generated/JobEmblem29";
 import JobEmblem30 from "./generated/JobEmblem30";
+import JobEmblem31 from "./generated/JobEmblem31";
 
 export type JobEmblemComponent = ComponentType<SVGProps<SVGSVGElement> & { size?: number }>;
 
@@ -63,7 +64,8 @@ export const jobEmblemMap = {
     "호크아이": JobEmblem27,
     "홀리나이트": JobEmblem28,
     "환수사": JobEmblem29,
-    "차원술사": JobEmblem30
+    "차원술사": JobEmblem30,
+    "트레이서": JobEmblem31
 } as const;
 
 export type JobEmblemName = keyof typeof jobEmblemMap;

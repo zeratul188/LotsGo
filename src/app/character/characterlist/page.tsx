@@ -1,11 +1,11 @@
 import { Metadata } from "next";
-import CharacterListClient from "./CharacterListClient";
+import MaintenanceNotice from "../../MaintenanceNotice";
 
 export const metadata: Metadata = {
     title: '원정대 모아보기 · 로츠고 Lot\'s Go',
-    description: '캐릭터의 장비, 각인, 보석, 카드, 아바타, 원정대 등 다양한 전투 세팅들이 저장된 원정대 캐릭터들을 확인할 수 있습니다. 다른 유저의 세팅도 검색하고 비교할 수 있어 효율적인 세팅 구성이 가능합니다.',
+    description: '2부 업데이트에 맞춰 전투정보실을 정비하고 있습니다.',
 };
 
 export default function Character() {
-    return <CharacterListClient/>
+    return <MaintenanceNotice feature="전투정보실"/>
 }

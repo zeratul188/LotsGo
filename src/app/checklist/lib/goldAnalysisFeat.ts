@@ -80,13 +80,13 @@ export function buildGoldAnalysis(bosses: Boss[], checklist: CheckCharacter[], i
                     };
                     contents.set(key, row);
                 }
-                if (!character.isGold) continue;
                 for (const gate of content.items ?? []) {
                     if (gate.isDisable || (!includeIncomplete && !gate.isCheck)) continue;
-                    const diff = boss?.difficulty?.find(diff => diff.stage === gate.stage && diff.difficulty === gate.difficulty);
+                    const diff = boss?.difficulty?.find(diff => diff.stage === gate.stage && diff.difficulty === gate.difficulty
+                        && diff.mode === (gate.mode ?? 'normal'));
                     if (!diff) continue;
-                    const boundReward = content.isGold ? diff.boundGold ?? 0 : 0;
-                    const sharedReward = content.isGold ? diff.gold ?? 0 : 0;
+                    const boundReward = content.isGold ? (diff.boundGold ?? 0) + (character.isGold ? 0 : diff.gold ?? 0) : 0;
+                    const sharedReward = content.isGold && character.isGold ? diff.gold ?? 0 : 0;
                     const bonus = gate.isBonus ? diff.bonus ?? 0 : 0;
                     const bound = Math.max(0, boundReward - bonus);
                     const shared = sharedReward - Math.max(0, bonus - boundReward);

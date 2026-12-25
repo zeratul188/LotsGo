@@ -12,9 +12,11 @@ type AdministratorTokenPayload = {
 
 export type Difficulty = {
     difficulty: string,
+    mode: 'normal' | 'companion' | 'party',
     stage: number,
     bonus: number,
     level: number,
+    combatPower?: number,
     isBiweekly: boolean,
     gold: number,
     boundGold: number,
@@ -27,11 +29,16 @@ export type Boss = {
     simple: string,
     screenNames?: string[],
     max: number,
+    usesPartyModes?: boolean,
+    hasLegacyDifficulty?: boolean,
     difficulty: Difficulty[]
 }
 
-type BossPayload = Omit<Boss, 'id' | 'screenNames'> & {
-    screenNames: string[]
+const difficultyNames = new Set(['싱글', '노말', '하드', '마스터', '나이트메어', '더퍼스트']);
+
+type BossPayload = Omit<Boss, 'id' | 'screenNames' | 'usesPartyModes' | 'hasLegacyDifficulty'> & {
+    screenNames: string[],
+    usesPartyModes: boolean
 }
 
 const getCachedBosses = unstable_cache(async (): Promise<Boss[]> => {
@@ -43,17 +50,35 @@ const getCachedBosses = unstable_cache(async (): Promise<Boss[]> => {
         simple: document.data().simple ?? '',
         screenNames: Array.isArray(document.data().screenNames) ? document.data().screenNames : [],
         max: document.data().max ?? 0,
+        usesPartyModes: document.data().usesPartyModes === true,
+        hasLegacyDifficulty: document.data().usesPartyModes !== true
+            && Array.isArray(document.data().difficulty)
+            && document.data().difficulty.length > 0
+            && document.data().difficulty.every((item: { mode?: unknown }) => typeof item?.mode !== 'string'),
         difficulty: Array.isArray(document.data().difficulty)
             ? document.data().difficulty.map(normalizeDifficulty)
             : []
     }));
 }, ['checklist-bosses'], { revalidate: 300, tags: ['checklist-bosses'] });
 
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
     try {
         const bosses = await getCachedBosses();
-        return NextResponse.json(bosses);
+        if (req.nextUrl.searchParams.get('view') === 'admin') {
+            await requireAdministrator(req);
+            return NextResponse.json(bosses);
+        }
+        if (req.nextUrl.searchParams.get('view') === 'checklist') {
+            return NextResponse.json(bosses);
+        }
+        return NextResponse.json(bosses.map((boss) => ({
+            ...boss,
+            difficulty: boss.usesPartyModes ? [] : boss.difficulty.filter((item) => item.mode === 'normal')
+        })));
     } catch (error) {
+        const message = error instanceof Error ? error.message : '';
+        if (message === 'UNAUTHORIZED') return NextResponse.json({ error: '로그인 정보가 유효하지 않습니다.' }, { status: 401 });
+        if (message === 'FORBIDDEN') return NextResponse.json({ error: '관리자 권한이 필요합니다.' }, { status: 403 });
         console.error(error);
         return NextResponse.json({ error: '보스 데이터를 불러오지 못했습니다.' }, { status: 500 });
     }
@@ -61,26 +86,51 @@ export async function GET(_req: NextRequest) {
 
 export async function POST(req: NextRequest) {
     try {
-        const authHeader = req.headers.get('authorization');
-        if (!authHeader?.startsWith('Bearer ')) throw new Error('UNAUTHORIZED');
-
-        let decoded: AdministratorTokenPayload;
-        try {
-            decoded = jwt.verify(authHeader.slice(7), JWT_SECRET) as AdministratorTokenPayload;
-        } catch {
-            throw new Error('UNAUTHORIZED');
-        }
-        if (!decoded.isAdministrator) throw new Error('FORBIDDEN');
-
+        await requireAdministrator(req);
         const body = await req.json();
         const { adminDB } = await import("@/utiils/firebaseAdmin");
-        const sessionSnapshot = await adminDB.collection('sessions').doc(decoded.sessionId).get();
-        const session = sessionSnapshot.data();
-        if (!sessionSnapshot.exists || session?.revoked || session?.userId !== decoded.id) {
-            throw new Error('UNAUTHORIZED');
-        }
 
         switch (body.type) {
+            case 'clear-legacy-difficulties': {
+                const snapshot = await adminDB.collection('boss').get();
+                let cleared = 0;
+                let skipped = 0;
+                try {
+                    for (const document of snapshot.docs) {
+                        const result = await adminDB.runTransaction(async (transaction) => {
+                            const bossRef = document.ref;
+                            const backupRef = adminDB.collection('bossDifficultyBackups').doc(document.id);
+                            const [current, backup] = await Promise.all([
+                                transaction.get(bossRef),
+                                transaction.get(backupRef)
+                            ]);
+                            if (!current.exists || backup.exists) return false;
+                            const data = current.data();
+                            const difficulty = data?.difficulty;
+                            if (data?.usesPartyModes === true || !Array.isArray(difficulty) || difficulty.length === 0
+                                || difficulty.some((item) => item && typeof item.mode === 'string')) return false;
+                            transaction.create(backupRef, {
+                                bossId: document.id,
+                                difficulty,
+                                backedUpAt: new Date()
+                            });
+                            transaction.update(bossRef, { difficulty: [] });
+                            return true;
+                        });
+                        if (result) cleared++;
+                        else skipped++;
+                    }
+                } finally {
+                    if (cleared > 0) revalidateTag('checklist-bosses');
+                }
+                return NextResponse.json({
+                    message: '기존 난이도 데이터를 정리했습니다.',
+                    total: snapshot.size,
+                    cleared,
+                    clearedCount: cleared,
+                    skipped
+                }, { status: 200 });
+            }
             case 'add': {
                 const boss = parseBossRequest(body);
                 await validateScreenNameDuplicates(adminDB, boss.screenNames);
@@ -138,6 +188,22 @@ export async function POST(req: NextRequest) {
     }
 }
 
+async function requireAdministrator(req: NextRequest) {
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) throw new Error('UNAUTHORIZED');
+    let decoded: AdministratorTokenPayload;
+    try {
+        decoded = jwt.verify(authHeader.slice(7), JWT_SECRET) as AdministratorTokenPayload;
+    } catch {
+        throw new Error('UNAUTHORIZED');
+    }
+    if (!decoded.isAdministrator) throw new Error('FORBIDDEN');
+    const { adminDB } = await import("@/utiils/firebaseAdmin");
+    const sessionSnapshot = await adminDB.collection('sessions').doc(decoded.sessionId).get();
+    const session = sessionSnapshot.data();
+    if (!sessionSnapshot.exists || session?.revoked || session?.userId !== decoded.id) throw new Error('UNAUTHORIZED');
+}
+
 function parseBossRequest(body: any): BossPayload {
     const name = typeof body.inputName === 'string' ? body.inputName.trim() : '';
     const simple = typeof body.inputSimple === 'string' ? body.inputSimple.trim() : '';
@@ -147,23 +213,39 @@ function parseBossRequest(body: any): BossPayload {
             .map((value: unknown) => typeof value === 'string' ? value.trim() : '')
             .filter(Boolean))) as string[]
         : [];
-    const difficulty: Difficulty[] = Array.isArray(body.inputs) ? body.inputs.map(normalizeDifficulty) : [];
-    const hasInvalidDifficulty = difficulty.length === 0 || difficulty.some((item) => !item.difficulty
-        || !Number.isInteger(item.stage) || item.stage < 0
-        || !Number.isFinite(item.bonus) || item.bonus < 0
-        || !Number.isFinite(item.level) || item.level < 0
-        || !Number.isFinite(item.gold) || item.gold < 0
-        || !Number.isFinite(item.boundGold) || item.boundGold < 0);
-    if (!name || !Number.isInteger(max) || max < 0 || hasInvalidDifficulty) throw new Error('INVALID_BOSS');
-    return { name, simple, screenNames, max, difficulty };
+    const usesPartyModes = body.usesPartyModes === true;
+    if (typeof body.usesPartyModes !== 'boolean' || !Array.isArray(body.inputs)) throw new Error('INVALID_BOSS');
+    const difficulty: Difficulty[] = body.inputs.map(normalizeDifficulty);
+    const modes = usesPartyModes ? ['companion', 'party'] : ['normal'];
+    const keys = new Set<string>();
+    const hasInvalidDifficulty = difficulty.some((item, index) => {
+        const raw = body.inputs[index];
+        const key = `${item.mode}:${item.difficulty}:${item.stage}`;
+        const duplicate = keys.has(key);
+        keys.add(key);
+        return duplicate || !difficultyNames.has(item.difficulty) || raw?.mode !== item.mode || !modes.includes(item.mode)
+            || !Number.isInteger(Number(raw?.stage)) || Number(raw?.stage) < 1
+            || !Number.isFinite(raw?.bonus) || item.bonus < 0
+            || !Number.isFinite(raw?.gold) || item.gold < 0
+            || !Number.isFinite(raw?.boundGold) || item.boundGold < 0
+            || (usesPartyModes
+                ? !Number.isFinite(raw?.combatPower) || item.combatPower! < 0 || Math.abs(item.combatPower! * 100 - Math.round(item.combatPower! * 100)) > 1e-8
+                : !Number.isInteger(raw?.level) || item.level < 0)
+            || typeof raw?.isBiweekly !== 'boolean' || typeof raw?.isOnce !== 'boolean';
+    });
+    if (!name || !Number.isInteger(max) || max < 0 || max > 99 || hasInvalidDifficulty
+        || modes.some((mode) => !difficulty.some((item) => item.mode === mode))) throw new Error('INVALID_BOSS');
+    return { name, simple, screenNames, max, usesPartyModes, difficulty };
 }
 
 function normalizeDifficulty(item: any): Difficulty {
     return {
         difficulty: typeof item?.difficulty === 'string' ? item.difficulty.trim() : '',
+        mode: item?.mode === 'companion' || item?.mode === 'party' ? item.mode : 'normal',
         stage: Number(item?.stage ?? 0),
         bonus: Number(item?.bonus ?? 0),
-        level: Number(item?.level ?? 0),
+        level: item?.mode === 'companion' || item?.mode === 'party' ? 0 : Number(item?.level ?? 0),
+        ...(item?.mode === 'companion' || item?.mode === 'party' ? { combatPower: Number(item?.combatPower ?? 0) } : {}),
         isBiweekly: item?.isBiweekly === true,
         gold: Number(item?.gold ?? 0),
         boundGold: Number(item?.boundGold ?? 0),

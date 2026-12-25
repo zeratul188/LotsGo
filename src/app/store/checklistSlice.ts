@@ -3,6 +3,10 @@ import type { OtherGoldRecord } from "@/app/checklist/model/types"
 import { normalizeOtherGoldRecords } from "@/app/checklist/lib/otherGold"
 
 export type Day = {
+    adventure?: number,
+    adventureRest?: number,
+    adventureUsing?: number,
+    adventureRestUses?: number[],
     dungeon: number,
     dungeonBouus: number,
     dungeonUsing: number,
@@ -26,6 +30,7 @@ export type Checklist = {
 export type ChecklistItem = {
     difficulty: string,
     stage: number,
+    mode?: 'normal' | 'companion' | 'party',
     isCheck: boolean,
     isDisable: boolean,
     isBonus: boolean,
@@ -40,6 +45,7 @@ export type CheckCharacter = {
     hallsHourglassVisible?: boolean,
     paradiseVisible?: boolean,
     level: number,
+    combatPower: number,
     job: string,
     server: string,
     day: Day
@@ -156,6 +162,7 @@ const checklistSlice = createSlice({
             const newChecklist = (action.payload ?? []).map((charaacter: any) => {
                 return {
                     ...charaacter,
+                    combatPower: typeof charaacter.combatPower === 'number' && Number.isFinite(charaacter.combatPower) ? Math.max(0, Math.round(charaacter.combatPower * 100) / 100) : 0,
                     memo: charaacter.memo ?? '',
                     paradisePower: Number.isFinite(charaacter.paradisePower) ? Math.max(0, Math.trunc(charaacter.paradisePower)) : 0,
                     hallsHourglassCheck: charaacter.hallsHourglassCheck ?? false,

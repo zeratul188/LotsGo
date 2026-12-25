@@ -37,7 +37,6 @@ import {
     addToast
 } from "@heroui/react";
 import { 
-    DayValue, 
     filterChecklist, 
     getAccounts, 
     getAssignedOnceStagesForAccount,
@@ -50,6 +49,7 @@ import {
     getAllGoldCharacter, 
     getAllGolds, 
     buildWeekChecklistItems,
+    canEnterWeekDifficulty,
     createDefaultWeekStages,
     createWeekStagesFromChecklist,
     EMPTY_STAGE_DIFFICULTY,
@@ -68,19 +68,16 @@ import {
     getCompleteChecklistByStage, 
     getCompleteGoldCharacter, 
     getCompleteSharedGoldCharacter, 
-    getDayName, 
     getDifficultyByStage, 
     getHaveBoundGolds, 
     getHaveGolds, 
     getHaveSharedGolds, 
     getIndexByNickname, 
-    getMaxRestValue, 
     getMissedBonusGoldByGoldCharacter,
     getServerList, 
     getSimpleBossName, 
     getTakeGold, 
     getTextColorByDifficulty, 
-    getTypeDayValue, 
     getWeekContents, 
     getWeekStages, 
     handleAddCharacter, 
@@ -97,7 +94,8 @@ import {
     handleSelectAccount, 
     handleUpdateMemo,
     handleUpdateParadisePower,
-    handleHallsHourglassCheck,
+    handleUpdateCombatPower,
+    loadCharacterCombatPower,
     handleParadiseCheck,
     handleFixedContentVisibility,
     handleSelectCharacter, 
@@ -105,16 +103,13 @@ import {
     handleWeekBonusCheckStage, 
     handleWeekCheckStage, 
     handleWeekListCheck, 
-    isBiweeklyContent, 
     isCheckBiweeklyContent, 
     isCheckHomework, 
     isHaveCharacter, 
     loadDatas, 
     printDifficulty, 
     SearchCharacter, 
-    useChangeBlessing, 
     useClickAddAccount, 
-    useClickLife, 
     useClickLoadCharacters, 
     useClickUpdatedCharacters, 
     useCloseModal, 
@@ -146,6 +141,7 @@ import CheckIcon from "@/Icons/CheckIcon";
 import CharacterIcon from "@/Icons/CharacterIcon";
 import BusIcon from "@/Icons/BusIcon";
 import JobEmblemIcon from "@/Icons/JobEmblemIcon";
+import AttackIcon from "@/Icons/AttackIcon";
 import GoldAnalysis from "./GoldAnalysis";
 import RaidIcon from "@/Icons/RaidIcon";
 import JobAvatar from "@/Icons/JobAvatar";
@@ -324,9 +320,6 @@ export function useChecklistForm(initialBosses: Boss[] = []) {
         characterIndex: -1,
         type: 'null'
     });
-    const [life, setLife] = useState(0);
-    const [max, setMax] = useState(0);
-    const [isBlessing, setBlessing] = useState(false);
     const [isShowList, setShowList] = useState(false);
     const [isLogined, setLogined] = useState(false);
     const [biweekly, setBiweekly] = useState(0);
@@ -352,9 +345,6 @@ export function useChecklistForm(initialBosses: Boss[] = []) {
         server, setServer,
         isOpen, onOpen, onOpenChange,
         modalData, setModalData,
-        life, setLife,
-        isBlessing, setBlessing,
-        max, setMax,
         isLogined, setLogined,
         isShowList, setShowList,
         biweekly, setBiweekly,
@@ -475,12 +465,6 @@ type ChecklistStatueProps = {
     checklist: CheckCharacter[],
     bosses: Boss[],
     dispatch: AppDispatch,
-    life: number,
-    isBlessing: boolean,
-    setLife: SetStateFn<number>,
-    setBlessing: SetStateFn<boolean>,
-    max: number,
-    setMax: SetStateFn<number>,
     accounts: string[],
     setAccounts: SetStateFn<string[]>,
     isLoadingData: boolean,
@@ -503,12 +487,6 @@ export function ChecklistStatue({
     checklist, 
     bosses, 
     dispatch, 
-    life, 
-    isBlessing, 
-    setLife, 
-    setBlessing, 
-    max, 
-    setMax,
     accounts,
     setAccounts,
     isLoadingData,
@@ -525,19 +503,12 @@ export function ChecklistStatue({
     const [isLoadingAdd, setLoadingAdd] = useState(false);
     const {isOpen, onOpen, onOpenChange} = useDisclosure();
     const [isGold, setGold] = useState(false);
-    const [newLife, setNewLife] = useState(0);
-    const [newMax, setNewMax] = useState(0);
-    const [isCompactLifeEditorOpen, setCompactLifeEditorOpen] = useState(false);
     const [isStatusPopoverOpen, setStatusPopoverOpen] = useState(false);
     const [isStatusTooltipOpen, setStatusTooltipOpen] = useState(false);
     const statusAnchorRef = React.useRef<HTMLSpanElement>(null!);
     const [isDisableUpdate, setDisableUpdate] = useState(true);
     const [remainingTime, setRemainingTime] = useState(0);
     const [sharingStatusContainer, setSharingStatusContainer] = useState<HTMLDivElement | null>(null);
-
-    useEffect(() => {
-        setNewMax(max);
-    }, [max]);
 
     useEffect(() => {
         if (!isDisableUpdate) return;
@@ -578,8 +549,6 @@ export function ChecklistStatue({
     const onCloseModal = useCloseModal(setResult, setInputValue);
     const selectableResults = result.filter(item => !isHaveCharacter(checklist, item.nickname));
     const isAllCharactersSelected = selectableResults.length > 0 && selectableResults.every(item => item.isCheck);
-    const onChangeBlessing = useChangeBlessing(life, max, setBlessing);
-    const onClickLife = useClickLife(newLife, isBlessing, setLife, setNewLife, newMax, setMax, setNewMax);
 
     const [inputAccount, setInputAccount] = useState('');
     const [selected, setSelected] = useState(accounts.length > 0 ? accounts[0] : '본계정');
@@ -594,7 +563,6 @@ export function ChecklistStatue({
     const completedHomeworkStages = getCompleteChecklistByStage(checklist);
     const totalHomeworkStages = getAllCountChecklistByStage(checklist);
     const homeworkProgress = totalHomeworkStages > 0 ? Math.round(Math.min(100, Math.max(0, completedHomeworkStages / totalHomeworkStages * 100))) : 0;
-    const lifeProgress = max > 0 ? Math.min(100, Math.max(0, life / max * 100)) : 0;
     const availableGold = Math.max(totalGold - haveGold, 0);
     const availableBoundGold = Math.max(
         filteredChecklist
@@ -623,9 +591,8 @@ export function ChecklistStatue({
                                         {[
                                             { progress: goldProgress, color: "bg-warning" },
                                             { progress: homeworkProgress, color: "bg-secondary" },
-                                            { progress: lifeProgress, color: "bg-success" },
                                         ].map(({ progress, color }, index) => (
-                                            <span key={index} className="relative h-3.5 w-1 overflow-hidden rounded-sm bg-default-200 dark:bg-default-700">
+                                            <span key={index} className="relative h-3.5 w-2 overflow-hidden rounded-sm bg-default-200 dark:bg-default-700">
                                                 <span className={`absolute inset-x-0 bottom-0 ${color}`} style={{ height: `${progress}%` }}/>
                                             </span>
                                         ))}
@@ -678,22 +645,6 @@ export function ChecklistStatue({
                                         <div className="flex justify-between gap-2"><span>숙제 진행 상황</span><strong>{getCompleteChecklist(checklist)} / {getAllCountChecklist(checklist)}</strong></div>
                                         <Progress aria-label="숙제 관문 완료율" size="sm" color="secondary" value={getCompleteChecklistByStage(checklist)} maxValue={getAllCountChecklistByStage(checklist) || 1} className="mt-1"/>
                                         <p className="mt-1 text-right font-semibold tabular-nums text-secondary-600 dark:text-secondary-400">{homeworkProgress}%</p>
-                                    </div>
-                                    <div className="border-t border-default-200/80 pt-2 dark:border-white/10">
-                                        <div className="flex justify-between gap-2"><span>생명의 기운</span><strong>{Math.floor(life).toLocaleString()} / {max.toLocaleString()}</strong></div>
-                                        <Progress aria-label="생명의 기운 충전량" size="sm" color="success" value={life} maxValue={max || 1} className="mt-1"/>
-                                        <div className="mt-1 flex items-center justify-between text-default-500 dark:text-white/70">
-                                            <span>10분마다 {isBlessing ? 33 : 30} 증가</span>
-                                            <button type="button" className="text-primary dark:text-primary-200" onClick={() => setCompactLifeEditorOpen(!isCompactLifeEditorOpen)}>{isCompactLifeEditorOpen ? "닫기" : "수정"}</button>
-                                        </div>
-                                        {isCompactLifeEditorOpen && (
-                                            <div className="mt-2 space-y-2">
-                                                <NumberInput aria-label="생명의 기운" label="생명의 기운" size="sm" variant="bordered" maxValue={newMax} value={newLife} onValueChange={setNewLife}/>
-                                                <NumberInput aria-label="최대치" label="최대치" size="sm" variant="bordered" maxValue={99999} value={newMax} onValueChange={setNewMax}/>
-                                                <Button fullWidth size="sm" color="primary" isDisabled={isLoadingData} onPress={onClickLife}>저장</Button>
-                                            </div>
-                                        )}
-                                        <Checkbox size="sm" color="primary" isSelected={isBlessing} onValueChange={onChangeBlessing} className="mt-2" classNames={{label: "text-xs dark:text-white"}}>베아트리스의 축복</Checkbox>
                                     </div>
                                 </div>
                             </PopoverContent>
@@ -753,39 +704,6 @@ export function ChecklistStatue({
                                     <span className="shrink-0 font-semibold tabular-nums text-secondary-600 dark:text-secondary-400">{homeworkProgress}%</span>
                                 </div>
                             </div>
-                            <div className="border-t border-default-200/70 pt-3 dark:border-white/10">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="flex items-center gap-1.5 text-default-500"><ChecklistMenuIcon name="life"/>생명의 기운</span>
-                                    <strong className="tabular-nums text-foreground">{Math.floor(life).toLocaleString()} <span className="font-normal text-default-400">/ {max.toLocaleString()}</span></strong>
-                                </div>
-                                <Progress aria-label="생명의 기운 충전량" size="sm" color="success" value={life} maxValue={max || 1} className="mt-1.5" classNames={{ track: "h-1 bg-default-200/80", indicator: "h-1" }}/>
-                                <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-default-500">
-                                    <span>10분마다 {isBlessing ? 33 : 30} 증가</span>
-                                    <Popover showArrow placement="right">
-                                        <PopoverTrigger><button type="button" className="text-primary hover:underline">수정</button></PopoverTrigger>
-                                        <PopoverContent className="border border-default-200 bg-white p-0 dark:border-white/10 dark:bg-[#171717]">
-                                            <div className="w-[260px] space-y-3 p-4">
-                                                <p className="text-sm font-semibold">생명의 기운 수정</p>
-                                                <NumberInput aria-label="생명의 기운" label="생명의 기운" size="sm" variant="bordered" maxValue={newMax} value={newLife} onValueChange={setNewLife}/>
-                                                <NumberInput aria-label="최대치" label="최대치" size="sm" variant="bordered" maxValue={99999} value={newMax} onValueChange={setNewMax}/>
-                                                <Button fullWidth size="sm" color="primary" isDisabled={isLoadingData} onPress={onClickLife}>저장</Button>
-                                            </div>
-                                        </PopoverContent>
-                                    </Popover>
-                                </div>
-                                <Checkbox
-                                    size="sm"
-                                    color="primary"
-                                    isSelected={isBlessing}
-                                    onValueChange={onChangeBlessing}
-                                    className="mt-1"
-                                    classNames={{
-                                        base: "gap-1.5",
-                                        wrapper: "h-3.5 w-3.5 min-w-3.5 after:h-3.5 after:w-3.5",
-                                        icon: "h-2.5 w-2.5",
-                                        label: "text-[12px] leading-4 dark:text-white"
-                                    }}>베아트리스의 축복</Checkbox>
-                            </div>
                         </div>
                     </ChecklistMenuSection>
                     )}
@@ -800,7 +718,7 @@ export function ChecklistStatue({
                             <>
                                 <Button variant="light" size="sm" className={menuActionClass} startContent={<ChecklistMenuIcon name="order"/>} isDisabled={isLoadingData} onPress={() => onOpenChangePosition(true)}>순서 변경</Button>
                                 <Button variant="light" size="sm" className={menuActionClass} startContent={<ChecklistMenuIcon name="add"/>} isDisabled={isLoadingData} onPress={onOpen}>캐릭터 추가</Button>
-                                <Tooltip content="캐릭터 정보만 수정되며, 체크리스트는 영향을 주지 않습니다.">
+                                <Tooltip content="아이템 레벨과 전투력을 포함한 캐릭터 정보를 갱신합니다. 체크리스트는 유지됩니다.">
                                     <Button variant="light" size="sm" className={menuActionClass} startContent={<ChecklistMenuIcon name="refresh"/>} isDisabled={isDisableUpdate || isLoadingData} isLoading={isLoading} onPress={onClickUpdatedCharacters}>캐릭터 갱신</Button>
                                 </Tooltip>
                             </>
@@ -1025,106 +943,6 @@ export function ChecklistStatue({
                                 <p className="font-bold text-black dark:text-white ml-1 mr-0.5"> {(getAllCountChecklistByGold(checklist) - getCompleteChecklistByGold(checklist)).toLocaleString()}</p>
                                 <p>개 남았습니다.</p>
                             </div>
-                        </div>
-                        <div className="flex min-w-0 flex-col gap-1 px-3 py-2.5">
-                            <div className="w-full min-w-0">
-                                <Tooltip showArrow content="생명의 기운이 인게임보다 약간의 오차가 발생할 수 있습니다.">
-                                    <Progress 
-                                        aria-label="생명의 기운 충전량"
-                                        size="sm"
-                                        color="success"
-                                        label={(
-                                            <span className="flex flex-wrap items-center gap-x-1 gap-y-0.5 text-xs tabular-nums">
-                                                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-3.5 w-3.5"><path d="M20 4C9 2 3 8 5 15c2 6 14 6 15-11Z"/><path d="m4 21 11-12"/></svg>
-                                                <span>생명의 기운</span>
-                                                <strong className="font-semibold text-foreground">{Math.floor(life).toLocaleString()}</strong>
-                                                <span>/ {max.toLocaleString()}</span>
-                                            </span>
-                                        )}
-                                        classNames={{ label: "text-[11px] text-default-500", track: "h-1 bg-default-100", indicator: "h-1" }}
-                                        radius="sm"
-                                        value={life}
-                                        maxValue={max || 1}
-                                        className="w-full"/>
-                                </Tooltip>
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                                <div className="flex flex-wrap items-center text-[11px] text-default-500">
-                                    <p>10분마다 {isBlessing && '접속 시'}</p>
-                                    <p className="font-bold text-green-700 dark:text-green-300 ml-1 mr-0.5"> {isBlessing ? '33' : '30'}</p>
-                                    <p>증가</p>
-                                </div>
-                            <div className="flex min-h-8 items-center gap-2">
-                                <Tooltip showArrow content={<div className="w-[240px]">
-                                    <h3 className="text-lg font-bold">베아트리스의 축복</h3>
-                                    <Divider className="mb-1 mt-0.5"/>
-                                    <p>
-                                        베아트리스의 축복은 로스트아크에 접속할 경우에만 10% 적용됩니다.<br/>
-                                        로스트아크를 하루 평균 3시간을 플레이하는 가정하에 계산되므로 실제 회복량과 로츠고의 회복량은 실제 플레이 시간에 따라 다를 수 있음을 참고하시기 바랍니다.
-                                    </p>
-                                    <p className="text-green-700 dark:text-green-400 mt-2">적용 시 10분마다 생명의 기운 33 증가</p>
-                                </div>}>
-                                    <Checkbox 
-                                        size="sm" 
-                                        color="primary" 
-                                        isSelected={isBlessing}
-                                        onValueChange={onChangeBlessing}
-                                        className="mb-0">축복</Checkbox>
-                                </Tooltip>
-                                <div className="grow flex justify-end">
-                                    <Popover showArrow disableAnimation placement="bottom">
-                                        <PopoverTrigger>
-                                            <Button
-                                                size="sm"
-                                                color="primary"
-                                                variant="flat"
-                                                radius="sm"
-                                                className="h-8 min-w-12 px-2 text-xs font-medium">
-                                                수정
-                                            </Button>
-                                        </PopoverTrigger>
-                                        <PopoverContent className="border border-gray-200/80 bg-white/95 p-0 shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-[#171717]/95">
-                                            <div className="w-[280px] p-4">
-                                                <div className="mb-4 border-b border-gray-200/80 pb-3 dark:border-white/10">
-                                                    <p className="font-semibold">생명의 기운 수정</p>
-                                                    <p className="mt-1 text-xs fadedtext">현재 수치와 최대치를 직접 조정합니다.</p>
-                                                </div>
-                                                <p className="mb-2 text-sm font-medium">생명의 기운</p>
-                                                <NumberInput
-                                                    fullWidth
-                                                    radius="sm"
-                                                    size="md"
-                                                    variant="bordered"
-                                                    placeholder={`0 ~ ${newMax}`}
-                                                    maxValue={newMax}
-                                                    value={newLife}
-                                                    onValueChange={setNewLife}/>
-                                                <p className="mb-2 mt-4 text-sm font-medium">최대치</p>
-                                                <NumberInput
-                                                    fullWidth
-                                                    radius="sm"
-                                                    size="md"
-                                                    variant="bordered"
-                                                    placeholder="0 ~ 99999"
-                                                    maxValue={99999}
-                                                    value={newMax}
-                                                    onValueChange={setNewMax}/>
-                                                <Button
-                                                    fullWidth
-                                                    radius="sm"
-                                                    color="primary"
-                                                    className="mt-5 font-semibold"
-                                                    isDisabled={isLoadingData}
-                                                    onPress={onClickLife}>
-                                                    저장
-                                                </Button>
-                                            </div>
-                                        </PopoverContent>
-                                    </Popover>
-                                </div>
-                            </div>
-                            </div>
-                            <p className="text-[11px] leading-relaxed text-default-400 md960:hidden">생명의 기운은 인게임 수치와 약간의 차이가 있을 수 있습니다.</p>
                         </div>
                     </div>
                 </CardBody>
@@ -1532,7 +1350,7 @@ export function ChecklistComponent({
                                     <div className="flex grow flex-row md960:flex-col items-center">
                                         <div className="grow-1 w-full">
                                             <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs dark:[&>span]:text-sky-300">
-                                                <p className="min-w-0 truncate fadedtext">{character.job} · Lv.{character.level}</p>
+                                                <p className="flex min-w-0 items-center gap-1 truncate fadedtext">{character.job} · Lv.{character.level}<AttackIcon size={10} className="shrink-0"/><span className="text-danger">{(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span></p>
                                                 {isAutoChecklistSharing && autoChecklistNickname === character.nickname ? (
                                                     <span className="shrink-0 font-medium text-primary">자동 체크 중...</span>
                                                 ) : null}
@@ -1708,10 +1526,9 @@ export function ChecklistComponent({
                                             <p className="text-sm font-semibold text-success-700 dark:text-success-400">일일 콘텐츠</p>
                                             <p className="text-[11px] fadedtext">매일 초기화되는 숙제</p>
                                         </div>
-                                        <Chip color="success" size="sm" variant="flat" radius="md">{character.daylist.length + 2}개</Chip>
+                                        <Chip color="success" size="sm" variant="flat" radius="md">{character.daylist.length + 1}개</Chip>
                                     </div>
-                                    <RestCheckButton checklist={checklist} character={character} type="전선" dispatch={dispatch}/>
-                                    <RestCheckButton checklist={checklist} character={character} type="가디언" dispatch={dispatch}/>
+                                    <AdventureCheckButton checklist={checklist} character={character} dispatch={dispatch}/>
                                     <div className="w-full">
                                         {character.daylist.map((item, idx) => (
                                             <AnimatedChecklistFrame
@@ -1892,6 +1709,7 @@ export function ChecklistComponent({
                                                                         </div>
                                                                     </PopoverContent>
                                                                 </Popover>
+                                                                {item.items.some(stage => stage.mode === 'party') ? <Chip size="sm" radius="sm" color="primary" variant="flat" className="h-5 min-h-5 px-1.5 text-[10px]">파티</Chip> : item.items.some(stage => stage.mode === 'companion') ? <Chip size="sm" radius="sm" color="success" variant="flat" className="h-5 min-h-5 px-1.5 text-[10px]">동료</Chip> : null}
                                                             </div>
                                                              {(() => {
                                                                  const goldSummary = getChecklistContentGoldSummary(bosses, item, character.isGold);
@@ -1940,7 +1758,7 @@ export function ChecklistComponent({
                                                                                     src="/icons/gold.png" 
                                                                                     alt="goldicon"
                                                                                     className="w-[16px] h-[16px]"/>
-                                                                                <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).bonus.toLocaleString()}</p>
+                                                                                <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).bonus.toLocaleString()}</p>
                                                                             </div>
                                                                             <p className={clsx(
                                                                                 "mt-2 rounded-md bg-danger-50 px-2 py-1 text-xs dark:bg-danger-950/30",
@@ -1975,6 +1793,7 @@ export function ChecklistComponent({
                                                                             <div className="w-full min-[281px]:w-[280px] p-2">
                                                                                 <h3 className="mb-3 font-semibold">{item.name}</h3>
                                                                                 <div className="w-full flex gap-2 items-center mb-1.5">
+                                                                                    {(diff.mode === 'companion' || diff.mode === 'party') && <Chip radius="sm" size="sm" color={diff.mode === 'companion' ? 'primary' : 'secondary'} variant="flat">{diff.mode === 'companion' ? '동료' : '파티'}</Chip>}
                                                                                     <Chip
                                                                                         radius="sm"
                                                                                         size="sm"
@@ -1999,12 +1818,12 @@ export function ChecklistComponent({
                                                                                                 src="/icons/gold.png" 
                                                                                                 alt="goldicon"
                                                                                                 className="w-[16px] h-[16px]"/>
-                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).gold.toLocaleString()}</p>
+                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).gold.toLocaleString()}</p>
                                                                                         </div>
                                                                                     </div>
                                                                                     <div className={clsx(
                                                                                         "w-full gap-2 mb-1 items-center",
-                                                                                        getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).boundGold > 0 ? 'flex' : 'hidden'
+                                                                                        getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).boundGold > 0 ? 'flex' : 'hidden'
                                                                                     )}>
                                                                                         <p className="fadedtext">귀속 골드</p>
                                                                                         <div className="grow flex gap-1 items-center justify-end">
@@ -2012,12 +1831,12 @@ export function ChecklistComponent({
                                                                                                 src="/icons/gold.png" 
                                                                                                 alt="goldicon"
                                                                                                 className="w-[16px] h-[16px]"/>
-                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).boundGold.toLocaleString()}</p>
+                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).boundGold.toLocaleString()}</p>
                                                                                         </div>
                                                                                     </div>
                                                                                     <div className={clsx(
                                                                                         "w-full gap-2 items-center",
-                                                                                        getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).bonus > 0 ? 'flex' : 'hidden'
+                                                                                        getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).bonus > 0 ? 'flex' : 'hidden'
                                                                                     )}>
                                                                                         <p className="fadedtext">더보기 골드</p>
                                                                                         <div className="grow flex gap-1 items-center justify-end">
@@ -2025,7 +1844,7 @@ export function ChecklistComponent({
                                                                                                 src="/icons/gold.png" 
                                                                                                 alt="goldicon"
                                                                                                 className="w-[16px] h-[16px]"/>
-                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty).bonus.toLocaleString()}</p>
+                                                                                            <p>{getBossGoldByContent(bosses, item.name, diff.stage, diff.difficulty, diff.mode).bonus.toLocaleString()}</p>
                                                                                         </div>
                                                                                     </div>
                                                                                     {diff.isBiweekly ? (
@@ -2103,30 +1922,6 @@ export function ChecklistComponent({
                                                 </button>
                                             </AnimatedChecklistFrame>
                                          ))}
-                                         {character.level >= 1730 && character.hallsHourglassVisible !== false ? (
-                                             <AnimatedChecklistFrame
-                                                 color="warning"
-                                                 isSelected={character.hallsHourglassCheck ?? false}
-                                                 className={clsx(
-                                                 "mt-2 w-full py-1",
-                                                 isHideCompleteContent && character.hallsHourglassCheck ? 'hidden' : ''
-                                             )}>
-                                                 <Checkbox
-                                                     aria-label="할의 모래시계"
-                                                     color="warning"
-                                                     size="sm"
-                                                     radius="full"
-                                                     isSelected={character.hallsHourglassCheck ?? false}
-                                                     icon={AnimatedChecklistCheckIcon}
-                                                     classNames={{base: "w-full max-w-none", label: "flex min-w-0 flex-1 items-center justify-start text-left"}}
-                                                     className="relative z-10 box-border w-full max-w-none py-1.5 pl-4 pr-2.5"
-                                                     onValueChange={async (isCheck) => {
-                                                         await handleHallsHourglassCheck(checklist, character.nickname, isCheck, dispatch);
-                                                     }}>
-                                                     <span className={character.hallsHourglassCheck ? 'line-through fadedtext' : ''}>할의 모래시계</span>
-                                                 </Checkbox>
-                                             </AnimatedChecklistFrame>
-                                         ) : null}
                                           {character.level >= 1640 && character.paradiseVisible !== false ? (
                                               <AnimatedChecklistFrame
                                                   color="warning"
@@ -2549,7 +2344,29 @@ export function SettingButton({
     onOpenDailyContentManager
 }: SettingButtonProps) {
     const [isOpenAccount, setOpenAccount] = useState(false);
+    const [isOpenCombatPower, setOpenCombatPower] = useState(false);
+    const [combatPowerDraft, setCombatPowerDraft] = useState(checklist[characterIndex]?.combatPower ?? 0);
+    const [isSavingCombatPower, setSavingCombatPower] = useState(false);
+    const [isLoadingCombatPower, setLoadingCombatPower] = useState(false);
     const onOpenChangeAccount = (isOpen: boolean) => setOpenAccount(isOpen);
+    const character = checklist[characterIndex];
+    const saveCombatPower = async () => {
+        if (!Number.isFinite(combatPowerDraft) || combatPowerDraft < 0 || Math.abs(combatPowerDraft * 100 - Math.round(combatPowerDraft * 100)) > 1e-8) {
+            addToast({ title: '전투력 입력 확인', description: '0 이상의 전투력을 소수점 둘째 자리까지 입력해주세요.', color: 'warning' });
+            return;
+        }
+        setSavingCombatPower(true);
+        const saved = await handleUpdateCombatPower(checklist, character.nickname, combatPowerDraft, dispatch);
+        setSavingCombatPower(false);
+        if (saved) setOpenCombatPower(false);
+    };
+    const autoLoadCombatPower = async () => {
+        setLoadingCombatPower(true);
+        const power = await loadCharacterCombatPower(character.nickname);
+        setLoadingCombatPower(false);
+        if (power === null) addToast({ title: '전투력 조회 실패', description: '프로필에 전투력 정보가 없거나 조회할 수 없습니다.', color: 'danger' });
+        else setCombatPowerDraft(power);
+    };
     return (
         <>
             <Dropdown placement="bottom-end">
@@ -2565,6 +2382,7 @@ export function SettingButton({
                     </Button>
                 </DropdownTrigger>
                 <DropdownMenu aria-label="캐릭터 설정 메뉴" variant="flat" className="min-w-[190px] p-1">
+                    <DropdownItem key="combat-power" onPress={() => { setCombatPowerDraft(character.combatPower ?? 0); setOpenCombatPower(true); }}>전투력 설정</DropdownItem>
                     {onOpenDailyContentManager ? <DropdownItem key="daily-content" startContent={<SettingIcon size={16}/>} onPress={onOpenDailyContentManager}>일일 콘텐츠 설정</DropdownItem> : null}
                     <DropdownItem 
                         key="gold"
@@ -2606,6 +2424,12 @@ export function SettingButton({
                         }}>캐릭터 삭제</DropdownItem>
                 </DropdownMenu>
             </Dropdown>
+            <Modal isOpen={isOpenCombatPower} onOpenChange={setOpenCombatPower} placement="center" size="sm">
+                <ModalContent>{close => <><ModalHeader>{character.nickname} 전투력</ModalHeader><ModalBody>
+                    <NumberInput label="전투력" labelPlacement="outside" minValue={0} step={0.01} value={combatPowerDraft} onValueChange={setCombatPowerDraft}/>
+                    <Button variant="flat" color="primary" isLoading={isLoadingCombatPower} onPress={() => void autoLoadCombatPower()}>프로필에서 자동 불러오기</Button>
+                </ModalBody><ModalFooter><Button variant="light" onPress={close}>취소</Button><Button color="primary" isLoading={isSavingCombatPower} onPress={() => void saveCombatPower()}>저장</Button></ModalFooter></>}</ModalContent>
+            </Modal>
             <SelectAccountModal
                 accounts={accounts}
                 setAccounts={setAccounts}
@@ -2618,73 +2442,21 @@ export function SettingButton({
     );
 }
 
-// 휴식 전용 체크 버튼 요소 (쿠르잔 전선, 가디언 토벌, 에포나 의뢰)
-type RestCheckButtonProps = {
-    checklist: CheckCharacter[],
-    character: CheckCharacter,
-    type: string,
-    dispatch: AppDispatch
-}
-function RestCheckButton({ checklist, character, type, dispatch }: RestCheckButtonProps) {
-    const dayValue: DayValue = getTypeDayValue(character, type);
-    const onClickDayCheck = useOnClickDayCheck(checklist, character.nickname, type, character.day, dispatch);
-    const isSelected = type === '에포나' ? dayValue.value === 3 : dayValue.value === 1;
-    return (
-        <AnimatedChecklistFrame
-            color="warning-muted"
-            isSelected={isSelected}
-            className="mt-2 box-border w-full max-w-full">
-            <Checkbox
-                aria-label={`${character.nickname}'s ${type}`}
-                size="sm"
-                color="warning"
-                lineThrough
-                radius="full"
-                isSelected={isSelected}
-                icon={AnimatedChecklistCheckIcon}
-                className="relative z-10 w-full p-0 pl-3.5 pr-2 py-1.5"
-                onChange={onClickDayCheck}>
-                {getDayName(type, character.level)} ({dayValue.value}/{type === '에포나' ? 3 : 1})
-            </Checkbox>
-            <div className={clsx(
-                "w-full h-[8px] mt-1 px-2",
-                type === '에포나' ? 'hidden' : 'block'
-            )}>
-                <RestComponent restValue={dayValue.restValue} type={type}/>
+function AdventureCheckButton({ checklist, character, dispatch }: { checklist: CheckCharacter[], character: CheckCharacter, dispatch: AppDispatch }) {
+    const completed = character.day.adventure ?? 0;
+    const rest = character.day.adventureRest ?? 0;
+    const toggleAll = useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === 5 ? 0 : 5);
+    return <AnimatedChecklistFrame color="warning-muted" isSelected={completed === 5} className="mt-2 w-full">
+        <div role="button" tabIndex={0} aria-label={`${character.nickname} 모험가 의뢰 전체 ${completed === 5 ? '해제' : '완료'}`}
+            onClick={() => void toggleAll()} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void toggleAll(); } }}
+            className="cursor-pointer rounded-md px-2 py-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-warning">
+            <div className="flex items-center justify-between gap-2 text-sm font-medium"><span>모험가 의뢰 ({completed}/5)</span><span className="text-xs text-default-500">휴식 {rest.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span></div>
+            <div className="mt-1 flex w-full items-center justify-between" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+                {Array.from({ length: 5 }, (_, index) => <Checkbox key={index} size="sm" color="warning" aria-label={`${character.nickname} 모험가 의뢰 ${index + 1}회`} isSelected={completed > index}
+                    onValueChange={() => void useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === index + 1 ? index : index + 1)()}/>)}
             </div>
-            <div className="w-full flex gap-1 text-[10pt] mt-0.5 px-2">
-                <p className="fadedtext">휴식 게이지</p>
-                <p className="ml-auto">{dayValue.restValue}</p>
-            </div>
-        </AnimatedChecklistFrame>
-    )
-}
-
-// 휴식 게이지 요소
-type RestComponentProps = {
-    restValue: number,
-    type: string
-}
-function RestComponent({ restValue, type }: RestComponentProps) {
-    const maxRestValue = getMaxRestValue(type);
-    const countBlocks = restValue / (maxRestValue/10);
-
-    return (
-        <div className="flex w-full h-full gap-1">
-            {Array.from({ length: 5 }).map((_, index) => (
-                <div key={index} className="grow h-full flex">
-                    <div className={clsx(
-                        "grow border-1 border-r-0 border-gray-300 dark:border-gray-700",
-                        countBlocks >= (2*index + 1) ? 'bg-green-400 dark:bg-green-600' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                    )}/>
-                    <div className={clsx(
-                        "grow border-1 border-l-0 border-gray-300 dark:border-gray-700",
-                        countBlocks >= (2*index + 2) ? 'bg-green-400 dark:bg-green-600' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                    )}/>
-                </div>
-            ))}
         </div>
-    )
+    </AnimatedChecklistFrame>;
 }
 
 // 숙제 추가 및 삭제 Modal
@@ -3137,102 +2909,25 @@ type RestStatueComponentProps = {
     onClose: () => void
 }
 function RestStatueComponent({ checklist, dispatch, index, onClose }: RestStatueComponentProps) {
-    const initialRestValue = {
-        dungeon: checklist[index].day.dungeonBouus,
-        boss: checklist[index].day.bossBonus,
-        quest: checklist[index].day.questBonus
-    }
-    const [dungeon, setDungeon] = useState(initialRestValue.dungeon);
-    const [boss, setBoss] = useState(initialRestValue.boss);
+    const [rest, setRest] = useState(checklist[index].day.adventureRest ?? 0);
     const [isLoadingSave, setLoadingSave] = useState(false);
-    const onClickSaveRest = useOnClickSaveRestValue(checklist, index, dispatch, setLoadingSave, dungeon, boss, onClose);
+    const onClickSaveRest = useOnClickSaveRestValue(checklist, index, dispatch, setLoadingSave, rest, onClose);
     return (
         <div className="w-full space-y-4">
             <div className="rounded-xl border border-success-200/70 bg-success-50/30 p-4 dark:border-success-900/50 dark:bg-success-950/10">
-            <Progress
-                color="success"
-                radius="md"
-                value={dungeon}
-                maxValue={getMaxRestValue('전선')}
-                label={<RestLabel value={dungeon} maxValue={getMaxRestValue('전선')} title={getDayName('전선', checklist[index].level)}/>}/>
-            <div className="mt-3 flex w-full gap-2">
-                <Button
-                    color="danger"
-                    variant="flat"
-                    radius="md"
-                    size="sm"
-                    isDisabled={dungeon <= 0}
-                    className="grow"
-                    onPress={() => {
-                        const max = getMaxRestValue('전선')
-                        let value = dungeon - max/10;
-                        if (value < 0) value = 0;
-                        setDungeon(value);
-                    }}>감소</Button>
-                <Button
-                    color="success"
-                    variant="flat"
-                    radius="md"
-                    size="sm"
-                    isDisabled={dungeon >= getMaxRestValue('전선')}
-                    className="grow"
-                    onPress={() => {
-                        const max = getMaxRestValue('전선')
-                        let value = dungeon + max/10;
-                        if (value > max) value = max;
-                        setDungeon(value);
-                    }}>증가</Button>
-            </div></div>
-            <div className="rounded-xl border border-success-200/70 bg-success-50/30 p-4 dark:border-success-900/50 dark:bg-success-950/10">
-            <Progress
-                color="success"
-                radius="md"
-                value={boss}
-                maxValue={getMaxRestValue('가디언')}
-                label={<RestLabel value={boss} maxValue={getMaxRestValue('가디언')} title="가디언 토벌"/>}/>
-            <div className="mt-3 flex w-full gap-2">
-                <Button
-                    color="danger"
-                    variant="flat"
-                    radius="md"
-                    size="sm"
-                    isDisabled={boss <= 0}
-                    className="grow"
-                    onPress={() => {
-                        const max = getMaxRestValue('가디언')
-                        let value = boss - max/10;
-                        if (value < 0) value = 0;
-                        setBoss(value);
-                    }}>감소</Button>
-                <Button
-                    color="success"
-                    variant="flat"
-                    radius="md"
-                    size="sm"
-                    isDisabled={boss >= getMaxRestValue('가디언')}
-                    className="grow"
-                    onPress={() => {
-                        const max = getMaxRestValue('가디언')
-                        let value = boss + max/10;
-                        if (value > max) value = max;
-                        setBoss(value);
-                    }}>증가</Button>
-            </div></div>
-            <div className="rounded-xl border border-warning-200/70 bg-warning-50/50 p-4 text-sm dark:border-warning-900/50 dark:bg-warning-950/20">
-                <p className="font-semibold text-warning-700 dark:text-warning-400">저장 전 확인</p>
-                <p className="mt-1 fadedtext">휴식 게이지를 저장하면 사용된 게이지가 초기화됩니다. 체크를 해제한 경우에는 사용된 게이지를 환급받지 못합니다.</p>
+                <Progress color="success" radius="md" value={rest} maxValue={10}
+                    label={<RestLabel value={rest} maxValue={10} title="모험가 의뢰"/>}/>
+                <div className="mt-3 flex w-full gap-2">
+                    <Button color="danger" variant="flat" radius="md" size="sm" isDisabled={rest <= 0} className="grow"
+                        onPress={() => setRest(value => Math.max(0, value - 0.5))}>감소</Button>
+                    <Button color="success" variant="flat" radius="md" size="sm" isDisabled={rest >= 10} className="grow"
+                        onPress={() => setRest(value => Math.min(10, value + 0.5))}>증가</Button>
+                </div>
             </div>
-            <Button
-                fullWidth
-                color="primary"
-                radius="md"
-                isLoading={isLoadingSave}
-                className="font-medium"
-                onPress={onClickSaveRest}>저장</Button>
+            <Button fullWidth color="primary" radius="md" isLoading={isLoadingSave} className="font-medium" onPress={onClickSaveRest}>저장</Button>
         </div>
-    )
+    );
 }
-
 // 휴식 게이지 프로그레스바 라벨
 type RestLabelProps = {
     value: number,
@@ -3278,37 +2973,14 @@ function WeekModalContent({ checklist, index, dispatch, bosses, onClose, selecte
     };
 
     useEffect(() => {
-        if (getTakeGold(checklist[index].checklist) >= 3) {
-            if (Array.from(content)[0] && Array.from(difficulty)[0]) {
-                if (isBiweeklyContent(
-                        checklist[index].checklist, 
-                        Array.from(content)[0].toString(), 
-                        Number(Array.from(difficulty)[0].toString()), 
-                        bosses)
-                ) {
-                    setGold(true);
-                } else {
-                    setGold(false);
-                }
-            } else {
-                setGold(false);
-            }
-        } else {
-            if (Array.from(content)[0] && Array.from(difficulty)[0]) {
-                if (isCheckBiweeklyContent(
-                        checklist[index].checklist, 
-                        Array.from(content)[0].toString(), 
-                        Number(Array.from(difficulty)[0].toString()), 
-                        bosses)
-                ) {
-                    setGold(false);
-                } else {
-                    setGold(true);
-                }
-            } else {
-                setGold(true);
-            }
-        }
+        const selectedContent = Array.from(content)[0];
+        const selectedDifficulty = Array.from(difficulty)[0];
+        setGold(!(selectedContent && selectedDifficulty && isCheckBiweeklyContent(
+            checklist[index].checklist,
+            selectedContent.toString(),
+            Number(selectedDifficulty.toString()),
+            bosses
+        )));
     }, [difficulty]);
 
     return (
@@ -3390,13 +3062,6 @@ function FixedContentSettings({ checklist, index, dispatch }: FixedContentSettin
         minimumLevel: number,
         isVisible: boolean
     }> = [
-        {
-            content: 'hallsHourglass',
-            title: '할의 모래시계',
-            description: '주간 숙제 목록에 할의 모래시계 체크 항목을 표시합니다.',
-            minimumLevel: 1730,
-            isVisible: character.hallsHourglassVisible !== false
-        },
         {
             content: 'paradise',
             title: '낙원',
@@ -3623,23 +3288,24 @@ type WeekStageEditorProps = {
     bosses: Boss[],
     contentKey: string,
     characterLevel: number,
+    characterCombatPower: number,
+    mode: 'normal' | 'companion' | 'party',
     assignedOnceStages: ReadonlySet<number>,
     stages: ControlStage[],
     setStages: SetStateFn<ControlStage[]>
 }
-function isWeekStageAboveCharacterLevel(boss: Boss | undefined, stage: number, difficulty: string, characterLevel: number) {
+function isWeekStageAboveCharacterLevel(boss: Boss | undefined, stage: number, difficulty: string, characterLevel: number, characterCombatPower: number, mode: 'normal' | 'companion' | 'party') {
     if (difficulty === EMPTY_STAGE_DIFFICULTY) return false;
-    const requiredLevel = boss?.difficulty.find((item) => item.stage === stage && item.difficulty === difficulty)?.level;
-    return requiredLevel !== undefined && requiredLevel > characterLevel;
+    return !canEnterWeekDifficulty(boss, stage, difficulty, mode, characterLevel, characterCombatPower);
 }
 
-function WeekStageEditor({ bosses, contentKey, characterLevel, assignedOnceStages, stages, setStages }: WeekStageEditorProps) {
+function WeekStageEditor({ bosses, contentKey, characterLevel, characterCombatPower, mode, assignedOnceStages, stages, setStages }: WeekStageEditorProps) {
     if (!contentKey) return <></>;
     const boss = getBossesById(bosses, contentKey);
 
     return (
         <>
-            {getWeekStages(bosses, contentKey).map((stage, idx) => (
+            {getWeekStages(bosses, contentKey, mode).map((stage, idx) => (
                 <div key={idx} className="mt-3 rounded-xl border border-gray-200/80 bg-gray-50/60 p-3 dark:border-gray-800 dark:bg-gray-900/50">
                     <h3 className="mb-2 text-sm font-semibold">{stage}관문 난이도</h3>
                     <Tabs
@@ -3655,7 +3321,7 @@ function WeekStageEditor({ bosses, contentKey, characterLevel, assignedOnceStage
                         onSelectionChange={(key) => {
                             const diff = key.toString();
                             if (diff !== EMPTY_STAGE_DIFFICULTY && assignedOnceStages.has(stage)) return;
-                            if (isWeekStageAboveCharacterLevel(boss, stage, diff, characterLevel)) return;
+                            if (isWeekStageAboveCharacterLevel(boss, stage, diff, characterLevel, characterCombatPower, mode)) return;
                             if (stages.length > idx) {
                                 const cloneStages = structuredClone(stages);
                                 if (idx > 0 && cloneStages[idx - 1].difficulty === EMPTY_STAGE_DIFFICULTY) {
@@ -3670,10 +3336,10 @@ function WeekStageEditor({ bosses, contentKey, characterLevel, assignedOnceStage
                                 setStages(cloneStages);
                             }
                         }}>
-                        {getDifficultyByStage(bosses, contentKey, stage).map((diff) => {
-                            const requiredLevel = boss?.difficulty.find((item) => item.stage === stage && item.difficulty === diff)?.level;
+                        {getDifficultyByStage(bosses, contentKey, stage, mode).map((diff) => {
+                            const requirement = boss?.difficulty.find((item) => item.stage === stage && item.difficulty === diff && (item.mode ?? 'normal') === mode);
                             const isAlreadyAssigned = diff !== EMPTY_STAGE_DIFFICULTY && assignedOnceStages.has(stage);
-                            const isLevelLocked = isWeekStageAboveCharacterLevel(boss, stage, diff, characterLevel);
+                            const isLevelLocked = isWeekStageAboveCharacterLevel(boss, stage, diff, characterLevel, characterCombatPower, mode);
                             return (
                                 <Tab
                                     key={diff}
@@ -3681,7 +3347,7 @@ function WeekStageEditor({ bosses, contentKey, characterLevel, assignedOnceStage
                                     title={isAlreadyAssigned || isLevelLocked ? (
                                         <span className="flex flex-col items-center text-default-600 dark:text-default-300">
                                             <span>{diff} · 선택 불가</span>
-                                            <span className="text-[10px] text-default-500 dark:text-default-400">{isAlreadyAssigned ? '원정대에 이미 있음' : `입장 Lv.${requiredLevel?.toLocaleString()} 필요`}</span>
+                                            <span className="text-[10px] text-default-500 dark:text-default-400">{isAlreadyAssigned ? '원정대에 이미 있음' : mode === 'normal' ? `입장 Lv.${requirement?.level.toLocaleString()} 필요` : `전투력 ${requirement?.combatPower?.toLocaleString()} 필요`}</span>
                                         </span>
                                     ) : diff}/>
                             );
@@ -3711,11 +3377,14 @@ function WeekContentComponent({
     const [entries, setEntries] = useState<ReorderEntry<Checklist>[]>([]);
     const [originalEntries, setOriginalEntries] = useState<ReorderEntry<Checklist>[]>([]);
     const [stages, setStages] = useState<ControlStage[]>([]);
+    const [selectedMode, setSelectedMode] = useState<'normal' | 'companion' | 'party'>('normal');
     const [isEditOpen, setEditOpen] = useState(false);
     const [editingIndex, setEditingIndex] = useState(-1);
     const [editStages, setEditStages] = useState<ControlStage[]>([]);
+    const [editMode, setEditMode] = useState<'normal' | 'companion' | 'party'>('normal');
     const isOrderLocked = isOrderDirty || isSavingOrder;
     const characterLevel = checklist[index]?.level ?? 0;
+    const characterCombatPower = checklist[index]?.combatPower ?? 0;
     const availableWeekContents = getWeekContents(bosses, checklist, index);
     const selectedContentKey = Array.from(content)[0]?.toString() ?? '';
     const isSelectedContentAvailable = availableWeekContents.some((item) => item.key === selectedContentKey);
@@ -3772,7 +3441,9 @@ function WeekContentComponent({
         else {
             const findBoss = getBossesById(bosses, Array.from(content)[0].toString());
             if (findBoss) {
-                setStages(createDefaultWeekStages(bosses, Array.from(content)[0].toString()));
+                const mode = findBoss.usesPartyModes ? 'companion' : 'normal';
+                setSelectedMode(mode);
+                setStages(createDefaultWeekStages(bosses, Array.from(content)[0].toString(), mode));
             }
         }
     }, [content, characterLevel]);
@@ -3796,7 +3467,9 @@ function WeekContentComponent({
         }
 
         setEditingIndex(checklistIndex);
-        setEditStages(createWeekStagesFromChecklist(bosses, findBoss.id, targetChecklist.items));
+        const mode = findBoss.usesPartyModes ? (targetChecklist.items[0]?.mode === 'party' ? 'party' : 'companion') : 'normal';
+        setEditMode(mode);
+        setEditStages(createWeekStagesFromChecklist(bosses, findBoss.id, targetChecklist.items, mode));
         setEditOpen(true);
     };
 
@@ -3840,8 +3513,13 @@ function WeekContentComponent({
                             ⠿
                         </span>
                         <div className="grow">
-                            <p className="text-sm font-medium">{item.name}</p>
-                            <p className="mt-0.5 text-xs fadedtext">{printDifficulty(item.items)}</p>
+                            <div className="flex flex-wrap items-center gap-1.5"><p className="text-sm font-medium">{item.name}</p>{item.items.some(stage => stage.mode === 'party') ? <Chip size="sm" radius="sm" color="primary" variant="flat">파티</Chip> : item.items.some(stage => stage.mode === 'companion') ? <Chip size="sm" radius="sm" color="success" variant="flat">동료</Chip> : null}</div>
+                            <p className="mt-0.5 text-xs fadedtext">{item.items.some(stage => stage.mode === 'companion' || stage.mode === 'party')
+                                ? (['companion', 'party', 'normal'] as const).map(mode => {
+                                    const stages = item.items.filter(stage => (stage.mode ?? 'normal') === mode);
+                                    return stages.length ? <span key={mode} className="mr-2">{mode === 'companion' ? '동료 ' : mode === 'party' ? '파티 ' : ''}{printDifficulty(stages)}</span> : null;
+                                })
+                                : printDifficulty(item.items)}</p>
                         </div>
                         <Switch
                             size="sm"
@@ -3928,10 +3606,22 @@ function WeekContentComponent({
                                 <ModalBody className="px-6 py-5">
                                     {editingChecklist && editingBoss ? (
                                         <div className="pb-2">
+                                            {editingBoss.usesPartyModes && <Select label="모드" variant="bordered" selectedKeys={new Set([editMode])}
+                                                onSelectionChange={(keys) => {
+                                                    const mode = Array.from(keys)[0]?.toString();
+                                                    if (mode !== 'companion' && mode !== 'party') return;
+                                                    setEditMode(mode);
+                                                    setEditStages(createDefaultWeekStages(bosses, editingBoss.id, mode));
+                                                }}>
+                                                <SelectItem key="party">파티</SelectItem>
+                                                <SelectItem key="companion">동료</SelectItem>
+                                            </Select>}
                                             <WeekStageEditor
                                                 bosses={bosses}
                                                 contentKey={editingBoss.id}
                                                 characterLevel={characterLevel}
+                                                characterCombatPower={characterCombatPower}
+                                                mode={editMode}
                                                 assignedOnceStages={editingAssignedOnceStages}
                                                 stages={editStages}
                                                 setStages={setEditStages}/>
@@ -3951,7 +3641,7 @@ function WeekContentComponent({
                                         color="primary"
                                         isLoading={isLoadingEdit}
                                         radius="md"
-                                        isDisabled={editStages.length === 0 || editStages[0]?.difficulty === EMPTY_STAGE_DIFFICULTY || editStages.some((stage) => (stage.difficulty !== EMPTY_STAGE_DIFFICULTY && editingAssignedOnceStages.has(stage.stage)) || isWeekStageAboveCharacterLevel(editingBoss ?? undefined, stage.stage, stage.difficulty, characterLevel))}
+                                        isDisabled={editStages.length === 0 || editStages[0]?.difficulty === EMPTY_STAGE_DIFFICULTY || editStages.some((stage) => (stage.difficulty !== EMPTY_STAGE_DIFFICULTY && editingAssignedOnceStages.has(stage.stage)) || isWeekStageAboveCharacterLevel(editingBoss ?? undefined, stage.stage, stage.difficulty, characterLevel, characterCombatPower, editMode))}
                                         onPress={async () => {
                                             if (editingIndex < 0) {
                                                 return;
@@ -3996,10 +3686,10 @@ function WeekContentComponent({
                         <p className="font-semibold">레이드 콘텐츠 추가</p>
                         <p className="mt-0.5 text-xs fadedtext">콘텐츠와 관문별 난이도를 선택하세요.</p>
                     </div>
-                    <Tooltip showArrow content={<div className="w-[240px] p-2"><p className="font-semibold">골드 획득 횟수</p><p className="mt-1 text-xs">골드 콘텐츠는 기본 3회까지 인정되며, 격주 관문은 별도로 반영됩니다.</p></div>}>
+                    <Tooltip showArrow content={<div className="w-[240px] p-2"><p className="font-semibold">골드 지정 레이드</p><p className="mt-1 text-xs">자동 등록은 2개를 선택합니다. 수동으로 더 추가할 수 있습니다.</p></div>}>
                         <div className="flex items-center gap-1 rounded-lg bg-warning-50 px-2.5 py-1.5 text-sm font-medium text-warning-700 dark:bg-warning-950/30 dark:text-warning-400">
                             <img src="/icons/gold.png" alt="goldicon" className="h-4 w-4"/>
-                            {getTakeGold(checklist[index].checklist)}/3
+                            {getTakeGold(checklist[index].checklist)}
                         </div>
                     </Tooltip>
                 </div>
@@ -4016,10 +3706,22 @@ function WeekContentComponent({
                         <SelectItem key={item.key}>{item.name}</SelectItem>
                     ))}
                 </Select>
+                {isSelectedContentAvailable && selectedBoss?.usesPartyModes && <Select label="모드" variant="bordered" selectedKeys={new Set([selectedMode])}
+                    onSelectionChange={(keys) => {
+                        const mode = Array.from(keys)[0]?.toString();
+                        if (mode !== 'companion' && mode !== 'party') return;
+                        setSelectedMode(mode);
+                        setStages(createDefaultWeekStages(bosses, selectedContentKey, mode));
+                    }} className="mt-3">
+                    <SelectItem key="party">파티</SelectItem>
+                    <SelectItem key="companion">동료</SelectItem>
+                </Select>}
                 <WeekStageEditor
                     bosses={bosses}
                     contentKey={isSelectedContentAvailable ? selectedContentKey : ''}
                     characterLevel={characterLevel}
+                    characterCombatPower={characterCombatPower}
+                    mode={selectedMode}
                     assignedOnceStages={assignedOnceStages}
                     stages={stages}
                     setStages={setStages}/>
@@ -4039,7 +3741,7 @@ function WeekContentComponent({
                     radius="md"
                     color="primary"
                     isLoading={isLoadingAdd}
-                    isDisabled={isOrderLocked || !isSelectedContentAvailable || stages.length === 0 || stages[0].difficulty === EMPTY_STAGE_DIFFICULTY || stages.some((stage) => (stage.difficulty !== EMPTY_STAGE_DIFFICULTY && assignedOnceStages.has(stage.stage)) || isWeekStageAboveCharacterLevel(selectedBoss, stage.stage, stage.difficulty, characterLevel))}
+                    isDisabled={isOrderLocked || !isSelectedContentAvailable || stages.length === 0 || stages[0].difficulty === EMPTY_STAGE_DIFFICULTY || stages.some((stage) => (stage.difficulty !== EMPTY_STAGE_DIFFICULTY && assignedOnceStages.has(stage.stage)) || isWeekStageAboveCharacterLevel(selectedBoss, stage.stage, stage.difficulty, characterLevel, characterCombatPower, selectedMode))}
                     onPress={async () => {
                         if (Array.from(content)[0]) {
                             setLoadingAdd(true);
@@ -4090,8 +3792,7 @@ export function NotLoginedComponent() {
         }
     ]
     const [samples, setSamples] = useState<Sample[]>(datas);
-    const [isA, setA] = useState(false);
-    const [isB, setB] = useState(true);
+    const [demoCompleted, setDemoCompleted] = useState(2);
     return (
         <div className="min-h-[calc(100vh-65px)] p-5 w-full max-w-[1280px] mx-auto">
             <div className="w-full sm:w-[max-content] mt-8 sm:mt-30 flex flex-col items-center mx-auto">
@@ -4232,78 +3933,10 @@ export function NotLoginedComponent() {
                                     variant="flat" 
                                     radius="sm"
                                     className="min-w-full text-center">일일 콘텐츠</Chip>
-                                <div 
-                                    className={clsx(
-                                        "max-w-full w-full mt-2 box-border p-1.5 pt-0.5",
-                                        isA ? "outline-2 outline-yellow-400 dark:outline-yellow-700 rounded-md bg-yellow-400/20 dark:bg-yellow-700/20" : ''
-                                    )}>
-                                    <Checkbox
-                                        size="sm"
-                                        color="warning"
-                                        lineThrough
-                                        radius="full"
-                                        isSelected={isA}
-                                        onValueChange={setA}
-                                        className="p-0 pl-2">
-                                        쿠르잔 전선
-                                    </Checkbox>
-                                    <div className={clsx(
-                                        "w-full h-[18px] relative mt-1",
-                                    )}>
-                                        <span className="w-full text-center text-[#444444] dark:text-[#aaaaaa] text-sm absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">휴식 게이지</span>
-                                            <div className="flex w-full h-full gap-1">
-                                            {Array.from({ length: 5 }).map((_, index) => (
-                                                <div key={index} className="grow h-full flex">
-                                                    <div className={clsx(
-                                                        "grow border-1 border-r-0 border-gray-300 dark:border-gray-700",
-                                                        index === 0 ? 'rounded-l-full' : '',
-                                                        4 >= (2*index + 1) ? 'bg-green-300 dark:bg-green-700' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                                                    )}/>
-                                                    <div className={clsx(
-                                                        "grow border-1 border-l-0 border-gray-300 dark:border-gray-700",
-                                                        index === 4 ? 'rounded-r-full' : '',
-                                                        4 >= (2*index + 2) ? 'bg-green-300 dark:bg-green-700' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                                                    )}/>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-                                <div 
-                                    className={clsx(
-                                        "max-w-full w-full mt-2 box-border p-1.5 pt-0.5",
-                                        isB ? "outline-2 outline-yellow-400 dark:outline-yellow-700 rounded-md bg-yellow-400/20 dark:bg-yellow-700/20" : ""
-                                    )}>
-                                    <Checkbox
-                                        size="sm"
-                                        color="warning"
-                                        lineThrough
-                                        radius="full"
-                                        isSelected={isB}
-                                        onValueChange={setB}
-                                        className="p-0 pl-2">
-                                        가디언 토벌
-                                    </Checkbox>
-                                    <div className={clsx(
-                                        "w-full h-[18px] relative mt-1",
-                                    )}>
-                                        <span className="w-full text-center text-[#444444] dark:text-[#aaaaaa] text-sm absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">휴식 게이지</span>
-                                            <div className="flex w-full h-full gap-1">
-                                            {Array.from({ length: 5 }).map((_, index) => (
-                                                <div key={index} className="grow h-full flex">
-                                                    <div className={clsx(
-                                                        "grow border-1 border-r-0 border-gray-300 dark:border-gray-700",
-                                                        index === 0 ? 'rounded-l-full' : '',
-                                                        5 >= (2*index + 1) ? 'bg-green-300 dark:bg-green-700' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                                                    )}/>
-                                                    <div className={clsx(
-                                                        "grow border-1 border-l-0 border-gray-300 dark:border-gray-700",
-                                                        index === 4 ? 'rounded-r-full' : '',
-                                                        5 >= (2*index + 2) ? 'bg-green-300 dark:bg-green-700' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                                                    )}/>
-                                                </div>
-                                            ))}
-                                        </div>
+                                <div className={clsx("mt-2 rounded-md border px-2 py-2", demoCompleted === 5 ? "border-warning-400 bg-warning-50 dark:bg-warning-950/20" : "border-default-200")}>
+                                    <p className="text-sm font-medium">모험가 의뢰 ({demoCompleted}/5)</p>
+                                    <div className="mt-2 flex w-full justify-between">
+                                        {Array.from({ length: 5 }, (_, index) => <Checkbox key={index} size="sm" color="warning" aria-label={String(index + 1) + "회 완료"} isSelected={demoCompleted > index} onValueChange={() => setDemoCompleted(demoCompleted === index + 1 ? index : index + 1)}/>)}
                                     </div>
                                 </div>
                                 <Button 
@@ -4362,7 +3995,7 @@ export function NotLoginedComponent() {
                     <h3 className="text-xl">숙제 주요 기능</h3>
                     <ul className="list-disc pl-4">
                         <li className="font-bold">⚔️ 일일 & 주간 숙제 기록</li>
-                        <p>각 캐릭터의 카오스 던전, 가디언 토벌, 에포나, 레이드 등 주요 콘텐츠 진행 상황을 기록할 수 있습니다.</p>
+                        <p>각 캐릭터의 모험가 의뢰, 레이드 등 주요 콘텐츠 진행 상황을 기록할 수 있습니다.</p>
                         <li className="font-bold">📊 캐릭터별 숙제 진행률 시각화</li>
                         <p>각 캐릭터의 숙제 완료 비율을 퍼센트로 확인할 수 있어, 숙제 누락 방지에 도움이 됩니다.</p>
                         <li className="font-bold">🧙 서버별 캐릭터 정렬</li>

@@ -22,7 +22,8 @@ export async function GET(req: NextRequest) {
     if (typeof value !== 'string' || typeof code !== 'string') {
         return NextResponse.json({ error: '변수의 타입의 문제 발생' }, { status: 400 });
     }
-    if (isNaN(Number(code))) {
+    const codeIndex = Number(code);
+    if (!Number.isInteger(codeIndex) || codeIndex < 0 || codeIndex > 5) {
         return NextResponse.json({ error: '인덱스 변수가 숫자가 아님' }, { status: 400 });
     }
 
@@ -36,14 +37,24 @@ export async function GET(req: NextRequest) {
     ];
 
     try {
-        const result = await axios.get(`${LOSTARK_API_BASE}${links[Number(code)]}`, {
+        const result = await axios.get(`${LOSTARK_API_BASE}${links[codeIndex]}`, {
             headers: {
                 Authorization: `bearer ${apiKey}`
             }
         });
         return NextResponse.json(result.data);
     } catch(error) {
-        console.error('Lostark API error : ', error);
-        return NextResponse.json({ error: 'Failed load Lostark API.' }, { status: 500 });
+        const upstreamStatus = axios.isAxiosError(error) ? error.response?.status : undefined;
+        if (upstreamStatus === 404) {
+            return NextResponse.json({ error: '캐릭터 정보를 찾을 수 없습니다.' }, { status: 404 });
+        }
+        if (upstreamStatus === 429) {
+            return NextResponse.json({ error: '로스트아크 API 요청 한도를 초과했습니다.' }, { status: 429 });
+        }
+        if (upstreamStatus === 503 || upstreamStatus === 502 || upstreamStatus === 504) {
+            return NextResponse.json({ error: '로스트아크 API 점검 또는 일시적인 장애로 조회할 수 없습니다.' }, { status: 503 });
+        }
+        console.error('Lostark API request failed', { status: upstreamStatus ?? 'unknown' });
+        return NextResponse.json({ error: 'Failed load Lostark API.' }, { status: 502 });
     }
 }

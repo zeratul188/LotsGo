@@ -21,7 +21,8 @@ type RaidCandidate = {
     bossIndex: number,
     checklist: Checklist,
     totalGold: number,
-    hasOnceStage: boolean
+    priority: number,
+    modePriority: number
 }
 
 type OnceOwnerMap = Map<string, Map<string, string>>;
@@ -39,7 +40,9 @@ function getOnceStages(boss: Boss): Set<number> {
 function canEnterOnceStage(character: CheckCharacter, boss: Boss): boolean {
     return boss.difficulty.some((difficulty) => isSupportedDifficulty(difficulty)
         && difficulty.isOnce
-        && character.level >= difficulty.level);
+        && ((difficulty.mode ?? 'normal') === 'normal'
+            ? character.level >= difficulty.level
+            : (character.combatPower ?? 0) >= (difficulty.combatPower ?? Infinity)));
 }
 
 function hasAssignedOnceStage(character: CheckCharacter, boss: Boss): boolean {
@@ -76,7 +79,7 @@ function buildOnceOwners(
 
             const owner = accountCharacters
                 .filter((character) => character.isGold && canEnterOnceStage(character, boss))
-                .sort((a, b) => b.level - a.level || a.position - b.position
+                .sort((a, b) => (boss.usesPartyModes ? (b.combatPower ?? 0) - (a.combatPower ?? 0) : b.level - a.level) || a.position - b.position
                     || checklist.indexOf(a) - checklist.indexOf(b))[0];
 
             if (owner) accountOwners.set(boss.name, owner.nickname);
@@ -90,15 +93,18 @@ function buildOnceOwners(
 
 function selectDifficultyForStage(
     characterLevel: number,
+    combatPower: number,
     boss: Boss,
-    stage: number
+    stage: number,
+    mode: Difficulty['mode']
 ): Difficulty | undefined {
     return boss.difficulty
         .map((difficulty, index) => ({ difficulty, index }))
         .filter(({ difficulty }) => isSupportedDifficulty(difficulty)
+            && (difficulty.mode ?? 'normal') === mode
             && difficulty.stage === stage
-            && characterLevel >= difficulty.level)
-        .sort((a, b) => b.difficulty.level - a.difficulty.level
+            && (mode === 'normal' ? characterLevel >= difficulty.level : combatPower >= (difficulty.combatPower ?? Infinity)))
+        .sort((a, b) => (mode === 'normal' ? b.difficulty.level - a.difficulty.level : (b.difficulty.combatPower ?? 0) - (a.difficulty.combatPower ?? 0))
             || (b.difficulty.gold + b.difficulty.boundGold) - (a.difficulty.gold + a.difficulty.boundGold)
             || a.index - b.index)[0]?.difficulty;
 }
@@ -110,6 +116,7 @@ function createChecklistItem(
     return {
         difficulty: difficulty.difficulty,
         stage: difficulty.stage,
+        mode: difficulty.mode ?? 'normal',
         isCheck: previousItem?.isCheck ?? false,
         isDisable: previousItem?.isDisable ?? false,
         isBonus: previousItem?.isBonus ?? false,
@@ -133,10 +140,14 @@ function buildCandidates(
         const onceStages = getOnceStages(boss);
         const isOnceOwner = accountOwners?.get(boss.name) === character.nickname;
         const selectedDifficulties: Difficulty[] = [];
+        const combatPower = character.combatPower ?? 0;
+        const mode: Difficulty['mode'] = boss.usesPartyModes
+            ? (selectDifficultyForStage(character.level, combatPower, boss, stages[0], 'party') ? 'party' : 'companion')
+            : 'normal';
 
         for (const stage of stages) {
             if (onceStages.has(stage) && !isOnceOwner) continue;
-            const difficulty = selectDifficultyForStage(character.level, boss, stage);
+            const difficulty = selectDifficultyForStage(character.level, combatPower, boss, stage, mode);
             if (difficulty) selectedDifficulties.push(difficulty);
         }
 
@@ -144,7 +155,9 @@ function buildCandidates(
 
         const items = selectedDifficulties.map((difficulty) => createChecklistItem(
             difficulty,
-            previousRaid?.items.find((item) => item.stage === difficulty.stage)
+            previousRaid?.items.find((item) => item.stage === difficulty.stage
+                && item.difficulty === difficulty.difficulty
+                && (item.mode ?? 'normal') === (difficulty.mode ?? 'normal'))
         ));
         return {
             boss,
@@ -159,7 +172,8 @@ function buildCandidates(
                 (total, difficulty) => total + difficulty.gold + difficulty.boundGold,
                 0
             ),
-            hasOnceStage: selectedDifficulties.some((difficulty) => onceStages.has(difficulty.stage))
+            priority: Math.max(...selectedDifficulties.map((difficulty) => (difficulty.mode ?? 'normal') === 'normal' ? difficulty.level : difficulty.combatPower ?? 0)),
+            modePriority: boss.usesPartyModes ? 1 : 0
         };
     }).filter((candidate): candidate is RaidCandidate => candidate !== null);
 }
@@ -171,16 +185,20 @@ function updateCharacterRaids(
     autoDeleteUnselectedRaids: boolean
 ): CheckCharacter {
     const candidates = buildCandidates(character, bosses, onceOwners);
-    const orderedCandidates = candidates.slice().sort((a, b) => b.totalGold - a.totalGold
+    const orderedCandidates = candidates.slice().sort((a, b) => b.modePriority - a.modePriority || b.priority - a.priority || b.totalGold - a.totalGold
         || a.bossIndex - b.bossIndex);
-    const selectedCandidates = orderedCandidates.filter((candidate) => !candidate.hasOnceStage).slice(0, 3);
-    selectedCandidates.push(...orderedCandidates.filter((candidate) => candidate.hasOnceStage));
+    const selectedCandidates = orderedCandidates.slice(0, 2);
 
     const candidateMap = new Map(candidates.map((candidate) => [candidate.boss.name, candidate]));
     const selectedNames = new Set(selectedCandidates.map((candidate) => candidate.boss.name));
     const updatedRaids: Checklist[] = [];
 
     for (const existingRaid of character.checklist) {
+        const existingBoss = bosses.find((boss) => boss.name === existingRaid.name);
+        if (existingBoss && (existingBoss.usesPartyModes || existingBoss.difficulty.length === 0)) {
+            if (!autoDeleteUnselectedRaids && !selectedNames.has(existingRaid.name)) updatedRaids.push({ ...existingRaid, isGold: false });
+            continue;
+        }
         const candidate = candidateMap.get(existingRaid.name);
         if (selectedNames.has(existingRaid.name) && candidate) {
             updatedRaids.push(candidate.checklist);
@@ -189,13 +207,7 @@ function updateCharacterRaids(
 
         if (autoDeleteUnselectedRaids) continue;
 
-        updatedRaids.push(candidate ? {
-            ...candidate.checklist,
-            isGold: false
-        } : {
-            ...existingRaid,
-            isGold: false
-        });
+        updatedRaids.push({ ...existingRaid, isGold: false });
     }
 
     for (const candidate of selectedCandidates) {

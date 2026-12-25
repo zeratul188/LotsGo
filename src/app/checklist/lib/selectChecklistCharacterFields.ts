@@ -9,6 +9,7 @@ const characterFields: Record<keyof CheckCharacter, true> = {
     hallsHourglassVisible: true,
     paradiseVisible: true,
     level: true,
+    combatPower: true,
     job: true,
     server: true,
     day: true,
@@ -22,6 +23,8 @@ const characterFields: Record<keyof CheckCharacter, true> = {
     account: true
 };
 
+const dayFields = ['adventure', 'adventureRest', 'adventureUsing', 'adventureRestUses', 'quest', 'questBonus', 'questUsing'] as const;
+
 export function selectChecklistCharacterFields(value: unknown): CheckCharacter[] {
     if (!Array.isArray(value)) return [];
 
@@ -32,6 +35,10 @@ export function selectChecklistCharacterFields(value: unknown): CheckCharacter[]
         const selected: Record<string, unknown> = {};
         for (const key of Object.keys(characterFields)) {
             if (Object.prototype.hasOwnProperty.call(source, key)) selected[key] = source[key];
+        }
+        if (source.day && typeof source.day === 'object') {
+            const day = source.day as Record<string, unknown>;
+            selected.day = Object.fromEntries(dayFields.filter(key => Object.prototype.hasOwnProperty.call(day, key)).map(key => [key, day[key]]));
         }
         return selected as CheckCharacter;
     });

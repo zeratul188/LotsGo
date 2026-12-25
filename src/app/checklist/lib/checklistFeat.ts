@@ -30,6 +30,7 @@ import { decrypt } from "@/utiils/crypto";
 import { ChecklistData, ChecklistDataDifficulty, getLevelByContent } from "../../home/lib/checklistFeat";
 import { ControlStage, OtherGoldIconType, OtherGoldRecord } from "../model/types";
 import { getOtherGoldTotal } from "./otherGold";
+import { buildAutoRegisteredChecklist } from "./raidAutoRegistration";
 
 const secretKey = process.env.NEXT_PUBLIC_SECRET_KEY ? process.env.NEXT_PUBLIC_SECRET_KEY : 'null';
 
@@ -54,9 +55,6 @@ export async function loadChecklist(
     dispatch: AppDispatch,
     expedition: Character[],
     bosses: Boss[],
-    setLife: SetStateFn<number>,
-    setBlessing: SetStateFn<boolean>,
-    setMax: SetStateFn<number>,
     setBiweekly: SetStateFn<number>,
     bossesPromise?: Promise<Boss[]>
 ) {
@@ -76,78 +74,14 @@ export async function loadChecklist(
     }
     const bootstrapData: {
         checklist: CheckCharacter[],
-        life: {
-            life: number,
-            max: number,
-            isBlessing: boolean,
-            date: { seconds: number, nanoseconds: number }
-        } | null,
+        schemaVersion?: number,
+        daySchemaVersion?: number,
         biweekly: number
     } = await res.json();
     setBiweekly(bootstrapData.biweekly);
 
-    const lifeObj = bootstrapData.life;
-    if (lifeObj) {
-        const today = new Date();
-        const lifeDate = new Date(lifeObj.date.seconds * 1000 + lifeObj.date.nanoseconds / 1_000_000);
-        const diffMs = today.getTime() - lifeDate.getTime();
-        const diffSeconds = Math.round(diffMs / 1000);
-        const avgPlayTime = 3; // 유저들의 하루 로아 플레이 추정 시간
-        const onlineRatio = avgPlayTime / 24;
-        const offlineRatio = 1 - onlineRatio;
-        let life = 0;
-        if (lifeObj.isBlessing) {
-            life = lifeObj.life + (diffSeconds * onlineRatio) * 0.055 + (diffSeconds * offlineRatio) * 0.05;
-        } else {
-            life = lifeObj.life + diffSeconds * 0.05;
-        }
-        if (life > lifeObj.max) life = lifeObj.max;
-        if (diffSeconds > 0) {
-            void fetch(`/api/checklist/life`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id: id,
-                    life: life,
-                    isNotValue: false,
-                    max: lifeObj.max,
-                    isBlessing: lifeObj.isBlessing
-                })
-            }).then((response) => {
-                if (!response.ok) throw new Error('생활의 기운 저장 실패');
-            }).catch(() => addToast({
-                title: "생활의 기운 저장 오류",
-                description: `계산된 생활의 기운을 저장하지 못했습니다.`,
-                color: "danger"
-            }));
-        }
-        setLife(life);
-        setMax(lifeObj.max)
-        setBlessing(lifeObj.isBlessing);
-    } else {
-        setLife(0);
-        setMax(10000);
-        setBlessing(false);
-        void fetch(`/api/checklist/life`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                id: id,
-                life: 0,
-                max: 10000,
-                isNotValue: false,
-                isBlessing: false
-            })
-        }).then((response) => {
-            if (!response.ok) throw new Error('생활의 기운 초기화 실패');
-        }).catch(() => addToast({
-            title: "생활의 기운 저장 오류",
-            description: `생활의 기운 초기값을 저장하지 못했습니다.`,
-            color: "danger"
-        }));
-    }
-
-    const checklist = bootstrapData.checklist;
+    const previousChecklist = structuredClone(bootstrapData.checklist);
+    let checklist = bootstrapData.checklist;
     checklist.sort((a, b) => b.level - a.level);
     checklist.sort((a, b) => {
         if (a.isGold && !b.isGold) return -1;
@@ -157,10 +91,72 @@ export async function loadChecklist(
     checklist.sort((a, b) => a.position - b.position);
 
     if (checklist.length !== 0) {
+        if ((bootstrapData.schemaVersion ?? 1) < 3) {
+            const currentBosses = bossesPromise ? await bossesPromise : bosses;
+            if (!currentBosses.some(boss => boss.difficulty.length > 0)) {
+                addToast({ title: '숙제 데이터 최신화 실패', description: '레이드 난이도 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해주세요.', color: 'danger' });
+                setLoading(false);
+                return;
+            }
+            const cleared = checklist.map(character => ({ ...character, checklist: [] }));
+            const migrated = buildAutoRegisteredChecklist(cleared, currentBosses, { autoDeleteUnselectedRaids: true });
+            const migrationBody = JSON.stringify({ id, type: 'migrate-checklist-v3', previousChecklist, newChecklist: migrated });
+            const requestMigration = (token: string) => fetch('/api/checklist/list', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` },
+                body: migrationBody
+            });
+            let token = sessionStorage.getItem('token') ?? '';
+            let migrationResponse = await requestMigration(token);
+            if (migrationResponse.status === 401) {
+                const refreshResponse = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
+                const refreshData = await refreshResponse.json().catch(() => null);
+                if (refreshResponse.ok && typeof refreshData?.accessToken === 'string') {
+                    token = refreshData.accessToken;
+                    sessionStorage.setItem('token', token);
+                    migrationResponse = await requestMigration(token);
+                }
+            }
+            if (!migrationResponse.ok) {
+                addToast({ title: '숙제 데이터 최신화 실패', description: '기존 주간 콘텐츠는 유지했습니다. 새로고침 후 다시 시도해주세요.', color: 'danger' });
+                setLoading(false);
+                return;
+            }
+            checklist = migrated;
+        }
+        if ((bootstrapData.daySchemaVersion ?? 1) < 2) {
+            const requestMigration = (token: string) => fetch('/api/checklist/list', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` },
+                body: JSON.stringify({ id, type: 'migrate-day-v2' })
+            });
+            let token = sessionStorage.getItem('token') ?? '';
+            let response = await requestMigration(token);
+            if (response.status === 401) {
+                const refresh = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
+                const data = await refresh.json().catch(() => null);
+                if (refresh.ok && typeof data?.accessToken === 'string') {
+                    token = data.accessToken;
+                    sessionStorage.setItem('token', token);
+                    response = await requestMigration(token);
+                }
+            }
+            if (!response.ok) {
+                addToast({ title: '일일 콘텐츠 전환 실패', description: '새로고침 후 다시 시도해주세요.', color: 'danger' });
+                setLoading(false);
+                return;
+            }
+            checklist = (await response.json()).checklist;
+        }
         dispatch(saveData(checklist));
         setLoading(false);
     } else {
         const initializationBosses = bossesPromise ? await bossesPromise : bosses;
+        if (!initializationBosses.some(boss => boss.difficulty.length > 0)) {
+            addToast({ title: '숙제 데이터 로드 오류', description: '레이드 난이도 정보를 불러오지 못했습니다. 새로고침 후 다시 시도해주세요.', color: 'danger' });
+            setLoading(false);
+            return;
+        }
         const top6: Character[] = expedition.slice().sort((a, b) => b.level - a.level).slice(0, 6);
         const notImportedList: string[] = [];
         for (const character of top6) {
@@ -168,9 +164,14 @@ export async function loadChecklist(
                 nickname: character.nickname,
                 memo: '',
                 level: character.level,
+                combatPower: character.combatPower ?? 0,
                 job: character.job,
                 server: character.server,
                 day: {
+                    adventure: 0,
+                    adventureRest: 0,
+                    adventureUsing: 0,
+                    adventureRestUses: [],
                     dungeon: 0,
                     dungeonBouus: 0,
                     dungeonUsing: 0,
@@ -181,7 +182,7 @@ export async function loadChecklist(
                     questBonus: 0,
                     questUsing: 0
                 },
-                checklist: initialWeekContents(character.level, initializationBosses, notImportedList),
+                checklist: initialWeekContents(character.level, initializationBosses, notImportedList, character.combatPower ?? 0),
                 daylist: [],
                 weeklist: [],
                 isGold: true,
@@ -291,55 +292,19 @@ export function useChangeBlessing(life: number, max: number, setBlessing: SetSta
 }
 
 // 주간 콘텐츠 초기화 함수
-function initialWeekContents(level: number, bosses: Boss[], notImportedList: string[]): Checklist[] {
-    const checklist: Checklist[] = [];
-    let count = 0;
-    const sortedBosses = bosses
-        .slice()
-        .sort((a, b) => {
-            const maxLevelA = Math.max(...a.difficulty.map(d => d.level));
-            const maxLevelB = Math.max(...b.difficulty.map(d => d.level));
-            return maxLevelB - maxLevelA;
-        });
-    for (const boss of sortedBosses) {
-        if (!notImportedList.includes(boss.name)) {
-            const minDifficulty = boss.difficulty.filter(diff => !diff.difficulty.includes('싱글')).filter(diff => diff.stage === 1).sort((a, b) => b.level - a.level);
-            for (const diff of minDifficulty) {
-                if (level >= diff.level) {
-                    const resultDiff = boss.difficulty.filter(d => d.difficulty === diff.difficulty).sort((a, b) => a.stage - b.stage);
-                    const items: ChecklistItem[] = [];
-                    for (const item of resultDiff) {
-                        items.push({
-                            difficulty: item.difficulty,
-                            isCheck: false,
-                            isDisable: false,
-                            isBonus: false,
-                            isBiweekly: item.isBiweekly,
-                            stage: item.stage
-                        });
-                    }
-                    checklist.push({
-                        name: boss.name,
-                        isGold: true,
-                        items: items,
-                        busGold: 0
-                    });
-                    if (diff.isOnce) {
-                        notImportedList.push(boss.name);
-                    }
-                    count++;
-                    break;
-                }
-            }
-            if (count === 3) break;
-        }
-    }
-    return checklist;
+function initialWeekContents(level: number, bosses: Boss[], notImportedList: string[], combatPower = 0): Checklist[] {
+    const character = {
+        nickname: '', memo: '', level, combatPower, job: '', server: '',
+        day: { adventure: 0, adventureRest: 0, adventureUsing: 0, adventureRestUses: [], dungeon: 0, dungeonBouus: 0, dungeonUsing: 0, boss: 0, bossBonus: 0, bossUsing: 0, quest: 0, questBonus: 0, questUsing: 0 },
+        checklist: [], daylist: [], weeklist: [], isGold: true, otherGold: 0, otherGoldRecords: [], position: 0, account: '본계정'
+    } as CheckCharacter;
+    return buildAutoRegisteredChecklist([character], bosses, { autoDeleteUnselectedRaids: true })[0]?.checklist
+        .filter(content => !notImportedList.includes(content.name)) ?? [];
 }
 
 // 콘텐츠 정보 가져오는 항수
 export async function getBosses(): Promise<Boss[]> {
-    const response = await fetch('/api/checklist/boss', { cache: 'no-store' });
+    const response = await fetch('/api/checklist/boss?view=checklist', { cache: 'no-store' });
     if (!response.ok) throw new Error('보스 데이터를 불러오지 못했습니다.');
     return await response.json();
 }
@@ -407,12 +372,12 @@ export function getAllGoldCharacter(
     bosses: Boss[],
     character: CheckCharacter
 ): number {
-    let golds = character.isGold ? character.checklist
+    let golds = character.checklist
         .filter(item => item.isGold)
-        .reduce((total, item) => total + getBossGold(bosses, item.name, item.items) + getBossBoundGold(bosses, item.name, item.items), 0) : 0;
-    golds -= character.isGold ? character.checklist
+        .reduce((total, item) => total + getBossGold(bosses, item.name, item.items) + getBossBoundGold(bosses, item.name, item.items), 0);
+    golds -= character.checklist
         .filter(item => !item.isGold)
-        .reduce((total, item) => total + getBossCheckedBonusGold(bosses, item.name, item.items), 0) : 0;
+        .reduce((total, item) => total + getBossBonusGold(bosses, item.name, item.items), 0);
     golds += character.checklist
         .filter(item => item.busGold !== 0 && item.busGold)
         .reduce((total, item) => total + (item.busGold ?? 0), 0);
@@ -424,12 +389,12 @@ export function getCompleteGoldCharacter(
     bosses: Boss[],
     character: CheckCharacter
 ): number {
-    let golds = character.isGold ? character.checklist
+    let golds = character.checklist
         .filter(item => item.isGold)
-        .reduce((total, item) => total + getBossCheckedGold(bosses, item.name, item.items) + getBossBoundCheckGold(bosses, item.name, item.items), 0) : 0;
-    golds -= character.isGold ? character.checklist
+        .reduce((total, item) => total + getBossCheckedGold(bosses, item.name, item.items) + getBossBoundCheckGold(bosses, item.name, item.items), 0);
+    golds -= character.checklist
         .filter(item => !item.isGold)
-        .reduce((total, item) => total + getBossCheckedBonusGold(bosses, item.name, item.items), 0) : 0;
+        .reduce((total, item) => total + getBossCheckedBonusGold(bosses, item.name, item.items), 0);
     golds += character.checklist
         .filter(item => item.busGold !== 0 && item.busGold)
         .reduce((total, item) => total + (isCheckHomework(item) ? item.busGold ?? 0 : 0), 0);
@@ -460,8 +425,9 @@ export function getCompleteBoundGoldCharacter(
 ): number {
     const golds = character.checklist
         .filter(item => item.isGold)
-        .reduce((total, item) => total + getBossBoundCheckGold(bosses, item.name, item.items), 0);
-    return character.isGold ? golds : 0;
+        .reduce((total, item) => total + getBossBoundCheckGold(bosses, item.name, item.items)
+            + (character.isGold ? 0 : getBossCheckedGold(bosses, item.name, item.items)), 0);
+    return golds;
 }
 
 // 총 주간 수익 골드량 측정 함수
@@ -469,29 +435,8 @@ export function getAllGolds(
     bosses: Boss[],
     checklist: CheckCharacter[]
 ): number {
-    let sum = 0;
-    sum = checklist
-        .filter(character => character.isGold)
-        .reduce((total, character) => {
-        let goldFromChecklist = character.checklist
-            .filter(item => item.isGold)
-            .reduce((sum, item) => sum + getBossGold(bosses, item.name, item.items) + getBossBoundGold(bosses, item.name, item.items), 0);
-        goldFromChecklist -= character.checklist
-            .filter(item => !item.isGold)
-            .reduce((sum, item) => sum + getBossCheckedBonusGold(bosses, item.name, item.items), 0);
-        return total + goldFromChecklist;
-    }, 0);
-    sum += checklist
-        .reduce((total, character) => {
-        const goldFromChecklist = character.checklist
-            .filter(item => item.busGold !== 0 && item.busGold)
-            .reduce((total, item) => total + (item.busGold ?? 0), 0);
-        return total + goldFromChecklist;
-    }, 0);
-    for (const character of checklist) {
-        sum += getOtherGoldTotal(character);
-    }
-    return sum;
+    return checklist.reduce((total, character) => total + getAllGoldCharacter(bosses, character)
+        + getOtherGoldTotal(character), 0);
 }
 
 // 주간 완료된 수익 골드량 측정 함수
@@ -499,29 +444,8 @@ export function getHaveGolds(
     bosses: Boss[],
     checklist: CheckCharacter[]
 ): number {
-    let sum = 0;
-    sum = checklist
-        .filter(character => character.isGold)
-        .reduce((total, character) => {
-        let goldFromChecklist = character.checklist
-            .filter(item => item.isGold)
-            .reduce((sum, item) => sum + getBossCheckedGold(bosses, item.name, item.items) + getBossBoundCheckGold(bosses, item.name, item.items), 0);
-        goldFromChecklist -= character.checklist
-            .filter(item => !item.isGold)
-            .reduce((sum, item) => sum + getBossCheckedBonusGold(bosses, item.name, item.items), 0);
-        return total + goldFromChecklist;
-    }, 0);
-    sum += checklist
-        .reduce((total, character) => {
-        const goldFromChecklist = character.checklist
-            .filter(item => item.busGold !== 0 && item.busGold)
-            .reduce((total, item) => total + (isCheckHomework(item) ? item.busGold ?? 0 : 0), 0);
-        return total + goldFromChecklist;
-    }, 0);
-    for (const character of checklist) {
-        sum += getOtherGoldTotal(character);
-    }
-    return sum;
+    return checklist.reduce((total, character) => total + getCompleteGoldCharacter(bosses, character)
+        + getOtherGoldTotal(character), 0);
 }
 
 // 주간 완료된 수익 골드량 측정 함수 (귀속 골드 X)
@@ -531,14 +455,13 @@ export function getHaveSharedGolds(
 ): number {
     let sum = 0;
     sum = checklist
-        .filter(character => character.isGold)
         .reduce((total, character) => {
-        let goldFromChecklist = character.checklist
+        let goldFromChecklist = character.isGold ? character.checklist
             .filter(item => item.isGold)
-            .reduce((sum, item) => sum + getBossCheckedGold(bosses, item.name, item.items), 0);
-        goldFromChecklist -= character.checklist
+            .reduce((sum, item) => sum + getBossCheckedGold(bosses, item.name, item.items), 0) : 0;
+        goldFromChecklist -= character.isGold ? character.checklist
             .filter(item => !item.isGold)
-            .reduce((sum, item) => sum + getBossCheckedBonusGold(bosses, item.name, item.items), 0);
+            .reduce((sum, item) => sum + getBossCheckedBonusGold(bosses, item.name, item.items), 0) : 0;
         goldFromChecklist += character.checklist
             .filter(item => item.busGold !== 0 && item.busGold)
             .reduce((total, item) => total + (isCheckHomework(item) ? item.busGold ?? 0 : 0), 0);
@@ -555,19 +478,7 @@ export function getHaveBoundGolds(
     bosses: Boss[],
     checklist: CheckCharacter[]
 ): number {
-    let sum = 0;
-    sum = checklist
-        .filter(character => character.isGold)
-        .reduce((total, character) => {
-        const goldFromChecklist = character.checklist
-            .filter(item => item.isGold)
-            .reduce((sum, item) => sum + getBossBoundCheckGold(bosses, item.name, item.items), 0);
-        return total + goldFromChecklist;
-    }, 0);
-    for (const character of checklist) {
-        sum += getOtherGoldTotal(character);
-    }
-    return sum;
+    return checklist.reduce((total, character) => total + getCompleteBoundGoldCharacter(bosses, character), 0);
 }
 
 // 특정 콘텐츠 귀속 골드 획득가능량 가져오는 함수
@@ -596,6 +507,12 @@ function getGoldAfterBonus(diff: Difficulty | undefined, isBonus: boolean): { go
     };
 }
 
+export function getDifficultyForChecklistItem(boss: Boss | undefined, item: ChecklistItem): Difficulty | undefined {
+    return boss?.difficulty.find(difficulty => difficulty.difficulty === item.difficulty
+        && difficulty.stage === item.stage
+        && difficulty.mode === (item.mode ?? 'normal'));
+}
+
 export function getBossBoundGold(
     bosses: Boss[],
     name: string,
@@ -605,7 +522,7 @@ export function getBossBoundGold(
     for (const boss of bosses) {
         if (boss.name === name) {
             for (const item of items) {
-                const diff = boss.difficulty.find(b => b.difficulty === item.difficulty && b.stage === item.stage);
+                const diff = getDifficultyForChecklistItem(boss, item);
                 if (!item.isDisable) {
                     gold += getGoldAfterBonus(diff, item.isBonus).boundGold;
                 }
@@ -626,7 +543,7 @@ export function getBossBoundCheckGold(
     for (const boss of bosses) {
         if (boss.name === name) {
             for (const item of items) {
-                const diff = boss.difficulty.find(b => b.difficulty === item.difficulty && b.stage === item.stage);
+                const diff = getDifficultyForChecklistItem(boss, item);
                 if (item.isCheck) {
                     gold += getGoldAfterBonus(diff, item.isBonus).boundGold;
                 }
@@ -647,7 +564,7 @@ export function getBossGold(
     for (const boss of bosses) {
         if (boss.name === name) {
             for (const item of items) {
-                const diff = boss.difficulty.find(b => b.difficulty === item.difficulty && b.stage === item.stage);
+                const diff = getDifficultyForChecklistItem(boss, item);
                 if (!item.isDisable) {
                     gold += getGoldAfterBonus(diff, item.isBonus).gold;
                 }
@@ -668,7 +585,7 @@ export function getBossBonusGold(
     for (const boss of bosses) {
         if (boss.name === name) {
             for (const item of items) {
-                const diff = boss.difficulty.find(b => b.difficulty === item.difficulty && b.stage === item.stage);
+                const diff = getDifficultyForChecklistItem(boss, item);
                 if (item.isBonus) {
                     gold += diff ? diff.bonus : 0;
                 }
@@ -689,7 +606,7 @@ export function getBossCheckedGold(
     for (const boss of bosses) {
         if (boss.name === name) {
             for (const item of items) {
-                const diff = boss.difficulty.find(b => b.difficulty === item.difficulty && b.stage === item.stage);
+                const diff = getDifficultyForChecklistItem(boss, item);
                 if (item.isCheck) {
                     gold += getGoldAfterBonus(diff, item.isBonus).gold;
                 }
@@ -710,7 +627,7 @@ export function getBossCheckedBonusGold(
     for (const boss of bosses) {
         if (boss.name === name) {
             for (const item of items) {
-                const diff = boss.difficulty.find(b => b.difficulty === item.difficulty && b.stage === item.stage);
+                const diff = getDifficultyForChecklistItem(boss, item);
                 if (item.isCheck && item.isBonus) {
                     gold += diff ? diff.bonus : 0;
                 }
@@ -730,6 +647,7 @@ export function getServerList(checklist: CheckCharacter[]): string[] {
 // 일일콘텐츠 타입별 문자열 반환 함수
 export function getDayName(type: string, level: number): string {
     switch(type) {
+        case '모험가 의뢰': return '모험가 의뢰';
         case '전선': 
             return level >= 1730 ? '혼돈의 균열' : '쿠르잔 전선';
         case '가디언': return '가디언 토벌';
@@ -749,6 +667,10 @@ export function getTypeDayValue(character: CheckCharacter, type: string): DayVal
         restValue: 0
     }
     switch(type) {
+        case '모험가 의뢰':
+            result.value = character.day.adventure ?? 0;
+            result.restValue = character.day.adventureRest ?? 0;
+            break;
         case '전선': 
             result.value = character.day.dungeon;
             result.restValue = character.day.dungeonBouus;
@@ -768,6 +690,7 @@ export function getTypeDayValue(character: CheckCharacter, type: string): DayVal
 // 알알 콘텐츠 휴식 게이지 최대치 반환 함수
 export function getMaxRestValue(type: string): number {
     switch(type) {
+        case '모험가 의뢰': return 10;
         case '전선': return 200;
         case '가디언': case '에포나': return 100;
         default: return 0;
@@ -780,7 +703,8 @@ export function useOnClickDayCheck(
     nickname: string,
     type: string,
     day: Day,
-    dispatch: AppDispatch
+    dispatch: AppDispatch,
+    targetCount?: number
 ) {
     const max = type === '에포나' ? 3 : 1;
     const onceRest = getMaxRestValue(type)/5;
@@ -791,6 +715,24 @@ export function useOnClickDayCheck(
         const updatedDay = { ...day };
         const prevDay = {...day};
         switch(type) {
+            case '모험가 의뢰': {
+                const previousCount = updatedDay.adventure ?? 0;
+                const nextCount = targetCount ?? (previousCount === 5 ? 0 : 5);
+                const rest = updatedDay.adventureRest ?? 0;
+                const usedSlots = updatedDay.adventureRestUses ?? Array.from({ length: updatedDay.adventureUsing ?? 0 }, (_, index) => index);
+                if (nextCount > previousCount) {
+                    const consumed = Math.min(nextCount - previousCount, Math.floor(rest));
+                    updatedDay.adventureRest = rest - consumed;
+                    updatedDay.adventureRestUses = [...usedSlots, ...Array.from({ length: consumed }, (_, index) => previousCount + index)];
+                } else {
+                    const refunded = usedSlots.filter(slot => slot >= nextCount).length;
+                    updatedDay.adventureRest = Math.min(10, rest + refunded);
+                    updatedDay.adventureRestUses = usedSlots.filter(slot => slot < nextCount);
+                }
+                updatedDay.adventureUsing = updatedDay.adventureRestUses.length;
+                updatedDay.adventure = nextCount;
+                break;
+            }
             case "전선":
                 if (updatedDay.dungeon === max) {
                     updatedDay.dungeon = 0;
@@ -1315,8 +1257,7 @@ export function useOnClickSaveRestValue(
     characterIndex: number,
     dispatch: AppDispatch,
     setLoadingSave: SetStateFn<boolean>,
-    dungeon: number,
-    boss: number,
+    adventureRest: number,
     onClose: () => void
 ) {
     const userStr = sessionStorage.getItem('user');
@@ -1325,12 +1266,7 @@ export function useOnClickSaveRestValue(
     const prevDay = {...checklist[characterIndex].day};
     const newDay: Day = {
         ...checklist[characterIndex].day,
-        dungeonBouus: dungeon,
-        dungeonUsing: 0,
-        bossBonus: boss,
-        bossUsing: 0,
-        questBonus: 0,
-        questUsing: 0
+        adventureRest
     }
     return async () => {
         setLoadingSave(true);
@@ -1662,10 +1598,10 @@ export function getWeekContents(bosses: Boss[], checklist: CheckCharacter[], ind
         const aDiff = bosses.find(boss => boss.name === a.name);
         let bValue = 0, aValue = 0;
         if (bDiff){
-            bValue = Math.min(...bDiff.difficulty.map(diff => diff.level));
+            bValue = Math.max(0, ...bDiff.difficulty.map(diff => bDiff.usesPartyModes ? diff.combatPower ?? 0 : diff.level));
         }
         if (aDiff) {
-            aValue = Math.min(...aDiff.difficulty.map(diff => diff.level));
+            aValue = Math.max(0, ...aDiff.difficulty.map(diff => aDiff.usesPartyModes ? diff.combatPower ?? 0 : diff.level));
         }
         return bValue - aValue;
     }).filter((content) => {
@@ -1676,16 +1612,18 @@ export function getWeekContents(bosses: Boss[], checklist: CheckCharacter[], ind
         const boss = bosses.find((item) => item.id === content.key);
         if (!boss) return false;
         const assignedOnceStages = getAssignedOnceStagesForAccount(checklist, index, boss);
-        return boss.difficulty.some((difficulty) => character.level >= difficulty.level
+        return boss.difficulty.some((difficulty) => ((difficulty.mode ?? 'normal') === 'normal'
+            ? character.level >= difficulty.level
+            : (character.combatPower ?? 0) >= (difficulty.combatPower ?? Infinity))
             && !assignedOnceStages.has(difficulty.stage));
     });
     return results;
 }
 
 // 콘텐츠의 난이도 목록을 가져오는 함수
-export function getWeekStages(bosses: Boss[], id: string): number[] {
+export function getWeekStages(bosses: Boss[], id: string, mode: Difficulty['mode'] = 'normal'): number[] {
     const findBoss = getBossesById(bosses, id);
-    const diffs = findBoss ? findBoss.difficulty.map(diff => diff.stage) : [];
+    const diffs = findBoss ? findBoss.difficulty.filter(diff => (diff.mode ?? 'normal') === mode).map(diff => diff.stage) : [];
     const results = [...new Set(diffs)];
     return results;
 }
@@ -1694,17 +1632,18 @@ export function getWeekStages(bosses: Boss[], id: string): number[] {
 export const EMPTY_STAGE_DIFFICULTY = '선택안함';
 
 // 콘텐츠 id 기준으로 관문 목록을 만들고 모든 관문의 난이도를 기본값으로 초기화합니다.
-export function createDefaultWeekStages(bosses: Boss[], contentKey: string): ControlStage[] {
-    return getWeekStages(bosses, contentKey).map((stage) => ({
+export function createDefaultWeekStages(bosses: Boss[], contentKey: string, mode: Difficulty['mode'] = 'normal'): ControlStage[] {
+    return getWeekStages(bosses, contentKey, mode).map((stage) => ({
         stage,
-        difficulty: EMPTY_STAGE_DIFFICULTY
+        difficulty: EMPTY_STAGE_DIFFICULTY,
+        mode
     }));
 }
 
 // 저장된 체크리스트 항목을 기준으로 관문별 선택 난이도를 복원합니다.
-export function createWeekStagesFromChecklist(bosses: Boss[], contentKey: string, items: ChecklistItem[]): ControlStage[] {
-    return createDefaultWeekStages(bosses, contentKey).map((stage) => {
-        const selectedItem = items.find((item) => item.stage === stage.stage);
+export function createWeekStagesFromChecklist(bosses: Boss[], contentKey: string, items: ChecklistItem[], mode: Difficulty['mode'] = items[0]?.mode ?? 'normal'): ControlStage[] {
+    return createDefaultWeekStages(bosses, contentKey, mode).map((stage) => {
+        const selectedItem = items.find((item) => item.stage === stage.stage && (item.mode ?? 'normal') === mode);
         return {
             ...stage,
             difficulty: selectedItem?.difficulty ?? EMPTY_STAGE_DIFFICULTY
@@ -1734,11 +1673,15 @@ export function buildWeekChecklistItems(
     return stages
         .filter((stage) => stage.difficulty !== EMPTY_STAGE_DIFFICULTY)
         .map((stage) => {
-            const prevItem = prevItems.find((item) => item.stage === stage.stage && item.difficulty === stage.difficulty);
-            const diff = boss?.difficulty.find((item) => item.stage === stage.stage && item.difficulty === stage.difficulty);
+            const mode = stage.mode ?? 'normal';
+            const prevItem = prevItems.find((item) => item.stage === stage.stage && item.difficulty === stage.difficulty
+                && (item.mode ?? 'normal') === mode);
+            const diff = boss?.difficulty.find((item) => item.stage === stage.stage && item.difficulty === stage.difficulty
+                && (item.mode ?? 'normal') === mode);
             return {
                 stage: stage.stage,
                 difficulty: stage.difficulty,
+                mode,
                 isBonus: prevItem?.isBonus ?? false,
                 isCheck: prevItem?.isCheck ?? false,
                 isDisable: prevItem?.isDisable ?? false,
@@ -1748,16 +1691,22 @@ export function buildWeekChecklistItems(
 }
 
 // 관문의 난이도 가져오는 함수
-export function getDifficultyByStage(bosses: Boss[], id: string, stage: number): string[] {
+export function getDifficultyByStage(bosses: Boss[], id: string, stage: number, mode: Difficulty['mode'] = 'normal'): string[] {
     const results: string[] = ['선택안함'];
     const findBoss = getBossesById(bosses, id);
-    const diffs = findBoss ? findBoss.difficulty.filter(diff => diff.stage === stage) : null;
+    const diffs = findBoss ? findBoss.difficulty.filter(diff => diff.stage === stage && (diff.mode ?? 'normal') === mode) : null;
     if (diffs) {
         for (const diff of diffs) {
-            results.push(diff.difficulty);
+            if (!results.includes(diff.difficulty)) results.push(diff.difficulty);
         }
     }
     return results;
+}
+
+export function canEnterWeekDifficulty(boss: Boss | undefined, stage: number, difficulty: string, mode: Difficulty['mode'], level: number, combatPower: number): boolean {
+    const row = boss?.difficulty.find(item => item.stage === stage && item.difficulty === difficulty && (item.mode ?? 'normal') === mode);
+    if (!row) return false;
+    return mode === 'normal' ? level >= row.level : combatPower >= (row.combatPower ?? Infinity);
 }
 
 // id로 콘텐츠 Boss 반환하는 함수
@@ -1781,7 +1730,7 @@ export function isBiweeklyContent(
     const findBoss = getBossesById(bosses, contentKey);
     if (findBoss) {
         const isIncludeBoss = checklist.some(item => item.name === findBoss.name);
-        if (isIncludeBoss && findBoss.difficulty[difficultyIndex].isBiweekly) {
+        if (isIncludeBoss && findBoss.difficulty[difficultyIndex]?.isBiweekly) {
             isIncludes = true;
         }
     }
@@ -1799,7 +1748,7 @@ export function isCheckBiweeklyContent(
     const findBoss = getBossesById(bosses, contentKey);
     if (findBoss) {
         const isIncludeBoss = checklist.some(item => item.name === findBoss.name);
-        if (!isIncludeBoss && findBoss.difficulty[difficultyIndex].isBiweekly) {
+        if (!isIncludeBoss && findBoss.difficulty[difficultyIndex]?.isBiweekly) {
             isIncludes = true;
         }
     }
@@ -1958,6 +1907,10 @@ export function useClickUpdatedCharacters(
                 }
             }
         }
+        for (const character of newChecklist) {
+            const combatPower = await loadCharacterCombatPower(character.nickname);
+            if (combatPower !== null) character.combatPower = combatPower;
+        }
         dispatch(removeCharacter(newChecklist));
         const updatedRes = await fetch(`/api/checklist/list`, {
             method: 'POST',
@@ -1997,7 +1950,21 @@ export type SearchCharacter = {
     server: string,
     level: number,
     job: string,
+    combatPower: number,
     isCheck: boolean
+}
+
+export async function loadCharacterCombatPower(nickname: string): Promise<number | null> {
+    try {
+        const response = await fetch(`/api/lostark?value=${encodeURIComponent(nickname)}&code=1`);
+        if (!response.ok) return null;
+        const profile = await response.json();
+        const value = Number(String(profile?.CombatPower ?? '').replaceAll(',', ''));
+        return Number.isFinite(value) && value >= 0 && profile?.CombatPower !== null && profile?.CombatPower !== undefined
+            ? Math.round(value * 100) / 100 : null;
+    } catch {
+        return null;
+    }
 }
 export function useClickLoadCharacters(
     value: string,
@@ -2047,6 +2014,7 @@ export function useClickLoadCharacters(
                     server: item.ServerName,
                     level: Number(item.ItemAvgLevel.replaceAll(',', '')),
                     job: item.CharacterClassName,
+                    combatPower: 0,
                     isCheck: false
                 });
             }
@@ -2164,13 +2132,19 @@ export async function handleAddCharacter(
     setLoadingAdd(true);
     for (const item of result) {
         if (item.isCheck) {
+            const combatPower = await loadCharacterCombatPower(item.nickname) ?? item.combatPower;
             const checkCharacter: CheckCharacter = {
                 nickname: item.nickname,
                 memo: '',
                 level: item.level,
+                combatPower,
                 job: item.job,
                 server: item.server,
                 day: {
+                    adventure: 0,
+                    adventureRest: 0,
+                    adventureUsing: 0,
+                    adventureRestUses: [],
                     dungeon: 0,
                     dungeonBouus: 0,
                     dungeonUsing: 0,
@@ -2181,7 +2155,7 @@ export async function handleAddCharacter(
                     questBonus: 0,
                     questUsing: 0
                 },
-                checklist: initialWeekContents(item.level, bosses, notImportedList),
+                checklist: initialWeekContents(item.level, bosses, notImportedList, combatPower),
                 daylist: [],
                 weeklist: [],
                 isGold: isGold,
@@ -2407,6 +2381,29 @@ export async function handleUpdateParadisePower(
         return false;
     }
     return true;
+}
+
+export async function handleUpdateCombatPower(
+    checklist: CheckCharacter[], nickname: string, combatPower: number, dispatch: AppDispatch
+): Promise<boolean> {
+    if (!Number.isFinite(combatPower) || combatPower < 0 || Math.abs(combatPower * 100 - Math.round(combatPower * 100)) > 1e-8) return false;
+    const userStr = sessionStorage.getItem('user');
+    const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
+    const character = checklist.find(item => item.nickname === nickname);
+    if (!storedUser?.id || !character) return false;
+    try {
+        const response = await fetch('/api/checklist/list', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: storedUser.id, nickname, combatPower, type: 'update-combat-power' })
+        });
+        if (!response.ok) throw new Error('전투력을 저장하지 못했습니다.');
+        dispatch(saveData(checklist.map(item => item.nickname === nickname ? { ...item, combatPower } : item)));
+        return true;
+    } catch {
+        addToast({ title: '전투력 저장 실패', description: '잠시 후 다시 시도해주세요.', color: 'danger' });
+        return false;
+    }
 }
 
 export async function handleHallsHourglassCheck(
@@ -2722,32 +2719,27 @@ export async function handleResetChecklist(
             const day = section.day || {};
             const daylist = Array.isArray(section.daylist) ? section.daylist : [];
 
-            const currentDungeonBonus = day.dungeonBouus ?? 0;
-            const currentBossBonus = day.bossBonus ?? 0;
             const currentQuestBonus = day.questBonus ?? 0;
 
-            const dungeon = day.dungeon ?? 0;
-            const boss = day.boss ?? 0;
             const quest = day.quest ?? 0;
-
-            let newDungeonBonus = currentDungeonBonus + (1 - dungeon) * 20;
-            newDungeonBonus = Math.min(newDungeonBonus, 200);
-
-            let newBossBonus = currentBossBonus + (1 - boss) * 10;
-            newBossBonus = Math.min(newBossBonus, 100);
 
             let newQuestBonus = currentQuestBonus + (3 - quest) * 10;
             newQuestBonus = Math.min(newQuestBonus, 100);
+            const newAdventureRest = Math.min(10, (day.adventureRest ?? 0) + (5 - (day.adventure ?? 0)) * 0.5);
             const checklistSection = Array.isArray(section.checklist) ? section.checklist : [];
             const weeklist = Array.isArray(section.weeklist) ? section.weeklist : [];
             const updatedSection = {
                 ...section,
                 day: {
+                    adventure: 0,
+                    adventureRest: newAdventureRest,
+                    adventureUsing: 0,
+                    adventureRestUses: [],
                     dungeon: 0,
-                    dungeonBouus: newDungeonBonus,
+                    dungeonBouus: 0,
                     dungeonUsing: 0,
                     boss: 0,
-                    bossBonus: newBossBonus,
+                    bossBonus: 0,
                     bossUsing: 0,
                     quest: 0,
                     questBonus: newQuestBonus,
@@ -3019,7 +3011,8 @@ export function getBorderByStage(diff: string, isDisable: boolean): string {
     if (isDisable) return 'border-gray-400 dark:border-gray-600';
     if (diff.includes('싱글') || diff.includes('매칭')) return 'border-blue-400 dark:border-blue-600';
     else if (diff.includes('노말') || diff.includes('1단계')) return 'border-green-600 dark:border-green-400';
-    else if (diff.includes('하드') || diff.includes('2단계')) return 'border-red-600 dark:border-red-400';
+    else if (diff.includes('하드') || diff.includes('2단계')) return 'border-orange-600 dark:border-orange-400';
+    else if (diff.includes('마스터')) return 'border-red-600 dark:border-red-400';
     else if (diff.includes('더퍼스트') || diff.includes('나이트메어') || diff.includes('3단계')) return 'border-purple-600 dark:border-purple-400';
     return 'border-yellow-600 dark:border-yellow-400';
 }
@@ -3029,7 +3022,8 @@ export function getBackgroundByStage(diff: string, isDisable: boolean): string {
     if (isDisable) return 'bg-gray-400 dark:bg-gray-600';
     if (diff.includes('싱글') || diff.includes('매칭')) return 'bg-blue-400 dark:bg-blue-600';
     else if (diff.includes('노말') || diff.includes('1단계')) return 'bg-green-600 dark:bg-green-400';
-    else if (diff.includes('하드') || diff.includes('2단계')) return 'bg-red-600 dark:bg-red-400';
+    else if (diff.includes('하드') || diff.includes('2단계')) return 'bg-orange-600 dark:bg-orange-400';
+    else if (diff.includes('마스터')) return 'bg-red-600 dark:bg-red-400';
     else if (diff.includes('더퍼스트') || diff.includes('나이트메어') || diff.includes('3단계')) return 'bg-purple-600 dark:bg-purple-400';
     return 'bg-gray-600 dark:bg-gray-400';
 }
@@ -3039,16 +3033,18 @@ export function getBackground50ByStage(diff: string, isDisable: boolean): string
     if (isDisable) return 'bg-gray-400/50 dark:bg-gray-600/50 fadedtext';
     if (diff.includes('싱글') || diff.includes('매칭')) return 'bg-blue-400/50 dark:bg-blue-600/50 text-white';
     else if (diff.includes('노말') || diff.includes('1단계')) return 'bg-green-600/50 dark:bg-green-400/50 text-white';
-    else if (diff.includes('하드') || diff.includes('2단계')) return 'bg-red-600/50 dark:bg-red-400/50 text-white';
+    else if (diff.includes('하드') || diff.includes('2단계')) return 'bg-orange-600/50 dark:bg-orange-400/50 text-white';
+    else if (diff.includes('마스터')) return 'bg-red-600/50 dark:bg-red-400/50 text-white';
     else if (diff.includes('더퍼스트') || diff.includes('나이트메어') || diff.includes('3단계')) return 'bg-purple-600/50 dark:bg-purple-400/50 text-white';
     return 'bg-gray-600/50 dark:bg-gray-400/50 text-white';
 }
 
 // 난이도 관련 색상 반환
-export function getTextColorByDifficulty(diff: string): 'primary' | 'danger' | 'success' | 'secondary' | 'default' {
+export function getTextColorByDifficulty(diff: string): 'primary' | 'warning' | 'danger' | 'success' | 'secondary' | 'default' {
     if (diff.includes('싱글') || diff.includes('매칭')) return 'primary';
     else if (diff.includes('노말') || diff.includes('1단계')) return 'success';
-    else if (diff.includes('하드') || diff.includes('2단계')) return 'danger';
+    else if (diff.includes('하드') || diff.includes('2단계')) return 'warning';
+    else if (diff.includes('마스터')) return 'danger';
     else if (diff.includes('더퍼스트') || diff.includes('나이트메어') || diff.includes('3단계')) return 'secondary';
     return 'default';
 }
@@ -3059,9 +3055,9 @@ export type BossGold = {
     boundGold: number,
     bonus: number
 }
-export function getBossGoldByContent(bosses: Boss[], name: string, stage: number, diff: string): BossGold {
+export function getBossGoldByContent(bosses: Boss[], name: string, stage: number, diff: string, mode: Difficulty['mode'] = 'normal'): BossGold {
     const boss = getBossByContent(bosses, name);
-    const item = boss ? boss.difficulty.find(it => it.stage === stage && it.difficulty === diff) : null;
+    const item = boss ? boss.difficulty.find(it => it.stage === stage && it.difficulty === diff && it.mode === mode) : null;
     const bossGold: BossGold = {
         gold: 0,
         boundGold: 0,
@@ -3088,18 +3084,16 @@ export function getChecklistContentGoldSummary(
     content: Checklist,
     isGoldCharacter: boolean,
 ): ChecklistContentGoldSummary {
-    if (!isGoldCharacter) {
-        return { gold: 0, boundGold: 0 };
-    }
-
     const summary = content.items.reduce((total, item) => {
-        if (item.isDisable) return total;
+        if (item.isDisable || !content.isGold) return total;
 
-        const gold = getBossGoldByContent(bosses, content.name, item.stage, item.difficulty);
+        const gold = getBossGoldByContent(bosses, content.name, item.stage, item.difficulty, item.mode ?? 'normal');
+        const sharedGold = isGoldCharacter ? gold.gold : 0;
+        const boundGold = gold.boundGold + (isGoldCharacter ? 0 : gold.gold);
 
         return {
-            gold: total.gold + (content.isGold ? gold.gold : 0),
-            boundGold: total.boundGold + (content.isGold ? gold.boundGold : 0),
+            gold: total.gold + sharedGold,
+            boundGold: total.boundGold + boundGold,
             bonusGold: total.bonusGold + (item.isBonus ? gold.bonus : 0),
         };
     }, { gold: 0, boundGold: 0, bonusGold: 0 });

@@ -7,6 +7,10 @@ export function normalizeChecklist(value: unknown): CheckCharacter[] {
     return value.map((rawItem) => {
         const item = rawItem as Partial<CheckCharacter>;
         const defaultDay: Day = {
+            adventure: 0,
+            adventureRest: 0,
+            adventureUsing: 0,
+            adventureRestUses: [],
             boss: 0,
             bossBonus: 0,
             bossUsing: 0,
@@ -34,9 +38,14 @@ export function normalizeChecklist(value: unknown): CheckCharacter[] {
             hallsHourglassVisible: item.hallsHourglassVisible !== false,
             paradiseVisible: item.paradiseVisible !== false,
             level: item.level ?? 0,
+            combatPower: typeof item.combatPower === 'number' && Number.isFinite(item.combatPower)
+                ? Math.max(0, Math.round(item.combatPower * 100) / 100)
+                : 0,
             job: item.job ?? '',
             server: item.server ?? '',
-            day: item.day ?? defaultDay,
+            day: { ...defaultDay, ...(item.day ?? {}), adventureRestUses: Array.isArray(item.day?.adventureRestUses)
+                ? item.day.adventureRestUses
+                : Array.from({ length: Math.min(5, Math.max(0, item.day?.adventureUsing ?? 0)) }, (_, index) => index) },
             daylist: item.daylist ?? [],
             checklist: Array.isArray(item.checklist) ? item.checklist.map((entry) => ({
                 ...entry,
@@ -45,6 +54,7 @@ export function normalizeChecklist(value: unknown): CheckCharacter[] {
                     return {
                         difficulty: checkItem.difficulty,
                         stage: checkItem.stage,
+                        mode: checkItem.mode === 'companion' || checkItem.mode === 'party' ? checkItem.mode : 'normal',
                         isCheck: checkItem.isCheck,
                         isDisable: checkItem.isDisable,
                         isBonus: checkItem.isBonus,

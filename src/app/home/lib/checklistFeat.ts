@@ -3,8 +3,6 @@ import { LoginUser } from "../../store/loginSlice";
 import { addToast } from "@heroui/react";
 import { CheckCharacter } from "../../store/checklistSlice";
 import { Boss } from "../../api/checklist/boss/route";
-import data from "@/data/home/data.json";
-import { ContentLevels } from "../model/types";
 
 export type ChecklistData = {
     nickname: string,
@@ -22,7 +20,7 @@ export type ChecklistDataDifficulty = {
     isComplete: boolean
 }
 
-export type FixedWeeklyContentType = 'hallsHourglass' | 'paradise'
+export type FixedWeeklyContentType = 'paradise'
 
 export type FixedWeeklyContentStatus = {
     type: FixedWeeklyContentType,
@@ -47,13 +45,6 @@ const fixedWeeklyContentSettings: Array<{
     isVisible: (character: CheckCharacter) => boolean,
     isComplete: (character: CheckCharacter) => boolean
 }> = [
-    {
-        type: 'hallsHourglass',
-        title: '할의 모래시계',
-        minimumLevel: 1730,
-        isVisible: (character) => character.hallsHourglassVisible !== false,
-        isComplete: (character) => character.hallsHourglassCheck === true
-    },
     {
         type: 'paradise',
         title: '낙원',
@@ -138,27 +129,18 @@ export function getLevelByContent(bosses: Boss[], contentName: string, difficult
     return 0;
 }
 
-// 레벨 별 숙제 현황 관련 묶음 반환 함수 (4개까지만 추가)
-export function groupByLevel10(characters: CheckCharacter[]): Map<ContentLevels, CheckCharacter[]> {
-    const map = new Map<ContentLevels, CheckCharacter[]>();
-    const contentLevels = data.contentLevels;
-    let undoLevel = 9999;
-    contentLevels.map(level => {
-        const list = characters.filter(character => character.level < undoLevel && character.level >= level);
-        const levels: ContentLevels = { startLevel: level, endLevel: undoLevel };
-        if (list.length > 0 && map.size < 4) map.set(levels, list);
-        undoLevel = level;
-    });
-    return map;
-}
+export const combatPowerRanges = [
+    { label: '12,000+', min: 12000, max: Infinity },
+    { label: '8,000 ~ 11,999', min: 8000, max: 12000 },
+    { label: '4,000 ~ 7,999', min: 4000, max: 8000 },
+    { label: '0 ~ 3,999', min: 0, max: 4000 }
+] as const;
 
-// 레벨 별 숙제 현황에서 가장 높은 레벨 반환 함수
-export function getHighestBucket(
-  grouped: Map<ContentLevels, CheckCharacter[]>
-): number {
-    if (grouped.size === 0) return 0;
-    const levelList = Array.from(grouped.keys()).map(e => e.startLevel);
-    return Math.max(...levelList);
+export function groupByCombatPower(characters: CheckCharacter[]) {
+    return combatPowerRanges.map(range => ({
+        ...range,
+        characters: characters.filter(character => (character.combatPower ?? 0) >= range.min && (character.combatPower ?? 0) < range.max)
+    }));
 }
 
 // 해당 캐릭터가 숙제를 완료했는지 확인하는 함수

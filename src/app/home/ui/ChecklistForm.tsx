@@ -4,7 +4,7 @@ import {
     getFixedWeeklyContentStatuses,
     getIncompleteHomeworkNames,
     getIncompleteRaidStatuses,
-    groupByLevel10,
+    groupByCombatPower,
     isCompleteHomeworkByCharacter,
     isLogin,
     loadChecklist
@@ -109,7 +109,7 @@ export default function ChecklistComponent() {
     const goldProgress = totalGold > 0 ? Math.round(weeklyGold / totalGold * 100) : 0;
     const homeworkProgress = totalHomework > 0 ? Math.round(completedHomework / totalHomework * 100) : 0;
     const pageChecklist = activeChecklist.slice((page - 1) * maxSize, page * maxSize);
-    const groupedChecklist = Array.from(groupByLevel10(activeChecklist).entries());
+    const groupedChecklist = groupByCombatPower(activeChecklist);
     const fixedWeeklyContentStatuses = getFixedWeeklyContentStatuses(checklistForm.checklist);
     const goldCharacters = activeChecklist.filter(character => character.isGold).length;
     const nonGoldCharacters = activeChecklist.length - goldCharacters;
@@ -290,22 +290,22 @@ export default function ChecklistComponent() {
 
                         <div className="p-4 sm:p-5">
                             <div className="mb-3 flex items-center justify-between">
-                                <p className="font-semibold">레벨별 숙제 현황</p>
+                                <p className="font-semibold">전투력별 숙제 현황</p>
                                 <p className="text-xs fadedtext">최대 10명 표시</p>
                             </div>
                             <div className="flex flex-col">
-                                {groupedChecklist.map(([bucket, list], index) => (
+                                {groupedChecklist.map((bucket, index) => (
                                     <div
-                                        key={bucket.startLevel}
+                                        key={bucket.min}
                                         className={clsx(
                                             "flex min-h-9 w-full items-center gap-2 py-1.5",
                                             index > 0 && "border-t border-gray-200/80 dark:border-white/10"
                                         )}>
                                         <Chip size="sm" variant="flat" radius="sm" className="shrink-0">
-                                            {bucket.startLevel} ~ {bucket.endLevel !== 9999 && bucket.endLevel-1}
+                                            {bucket.label}
                                         </Chip>
                                         <div className="ml-auto flex items-center gap-1">
-                                            {list.slice(0, 10).map((character) => (
+                                            {bucket.characters.slice(0, 10).map((character) => (
                                                 <Tooltip
                                                     showArrow
                                                     key={character.nickname}
@@ -317,7 +317,7 @@ export default function ChecklistComponent() {
                                                                     <div className="min-w-0">
                                                                         <p className="truncate text-xs font-semibold">{character.nickname}</p>
                                                                         <p className="mt-0.5 truncate text-[10px] leading-tight fadedtext">
-                                                                            Lv.{character.level.toLocaleString()} · {character.job}
+                                                                            전투력 {(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })} · {character.job}
                                                                         </p>
                                                                     </div>
                                                                 </div>
@@ -367,7 +367,7 @@ export default function ChecklistComponent() {
                     </div>
                 </CardHeader>
 
-                <div className="grid grid-cols-1 gap-3 border-t border-gray-200/80 p-3 sm:p-4 md:grid-cols-2 dark:border-white/10">
+                <div className="border-t border-gray-200/80 p-3 sm:p-4 dark:border-white/10">
                     {fixedWeeklyContentStatuses.map((status) => (
                         <FixedWeeklyContentStatus key={status.type} status={status}/>
                     ))}
