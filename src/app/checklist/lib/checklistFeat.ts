@@ -1781,7 +1781,7 @@ export function isBiweeklyContent(
     const findBoss = getBossesById(bosses, contentKey);
     if (findBoss) {
         const isIncludeBoss = checklist.some(item => item.name === findBoss.name);
-        if (isIncludeBoss && findBoss.difficulty[difficultyIndex].isBiweekly) {
+        if (isIncludeBoss && findBoss.difficulty[difficultyIndex]?.isBiweekly) {
             isIncludes = true;
         }
     }
@@ -1799,7 +1799,7 @@ export function isCheckBiweeklyContent(
     const findBoss = getBossesById(bosses, contentKey);
     if (findBoss) {
         const isIncludeBoss = checklist.some(item => item.name === findBoss.name);
-        if (!isIncludeBoss && findBoss.difficulty[difficultyIndex].isBiweekly) {
+        if (!isIncludeBoss && findBoss.difficulty[difficultyIndex]?.isBiweekly) {
             isIncludes = true;
         }
     }

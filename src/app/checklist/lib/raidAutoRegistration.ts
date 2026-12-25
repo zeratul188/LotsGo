@@ -181,6 +181,11 @@ function updateCharacterRaids(
     const updatedRaids: Checklist[] = [];
 
     for (const existingRaid of character.checklist) {
+        const existingBoss = bosses.find((boss) => boss.name === existingRaid.name);
+        if (existingBoss && (existingBoss.usesPartyModes || existingBoss.difficulty.length === 0)) {
+            updatedRaids.push(existingRaid);
+            continue;
+        }
         const candidate = candidateMap.get(existingRaid.name);
         if (selectedNames.has(existingRaid.name) && candidate) {
             updatedRaids.push(candidate.checklist);
