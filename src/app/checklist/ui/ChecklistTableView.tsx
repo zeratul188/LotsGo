@@ -188,7 +188,7 @@ function DailyContentCell({ character, checklist, characterIndex, dispatch }: {
         <div className="flex h-full min-h-20 flex-col divide-y divide-default-200 dark:divide-white/10">
             <div className="flex min-h-16 flex-col justify-center text-xs">
                 <div className="flex items-center justify-between gap-1 px-2 py-1"><span className="truncate font-semibold">모험가 의뢰</span><span className="shrink-0 text-default-500">휴식 {rest.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span></div>
-                <div className="grid grid-cols-5 border-y border-default-200 dark:border-default-700">
+                <div className="grid grid-cols-5 border-y border-default-200 dark:!border-[#353535]">
                     {Array.from({ length: 5 }, (_, index) => {
                         const isCompleted = completed > index;
                         const hasRest = index < restSlots;
@@ -196,7 +196,7 @@ function DailyContentCell({ character, checklist, characterIndex, dispatch }: {
                             aria-label={`${character.nickname} 모험가 의뢰 ${index + 1}회 ${isCompleted ? '완료 해제' : '완료'}${hasRest && !isCompleted ? ', 휴식 가능' : ''}`}
                             aria-pressed={isCompleted}
                             onClick={useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === index + 1 ? index : index + 1)}
-                            className={clsx('flex h-7 min-w-0 cursor-pointer items-center justify-center border-r border-default-200 last:border-r-0 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-success dark:border-default-700', isCompleted ? 'bg-green-200 hover:bg-green-300 dark:bg-green-800/70 dark:hover:bg-green-700/70' : 'hover:bg-green-50 dark:hover:bg-green-950/30')}>
+                            className={clsx('flex h-7 min-w-0 cursor-pointer items-center justify-center border-r border-default-200 last:border-r-0 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-success dark:!border-[#353535]', isCompleted ? 'bg-green-200 hover:bg-green-300 dark:!bg-[#165c3a] dark:hover:!bg-[#1b7147]' : 'hover:bg-green-50 dark:hover:!bg-[#292929]')}>
                             {hasRest && !isCompleted ? <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green-500 dark:bg-green-400"/> : null}
                         </button>;
                     })}
