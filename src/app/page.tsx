@@ -1,7 +1,7 @@
 import { decrypt } from "@/utiils/crypto";
 import HomeClient from "./HomeClient";
 import { cookies } from 'next/headers';
-import { loadCalendar, loadEvents, loadNotices } from "./home/lib/calendarServer";
+import { loadEvents, loadNotices } from "./home/lib/calendarServer";
 import { loadMajorUpdates } from "./home/lib/majorUpdatesServer";
 
 const secretKey = process.env.NEXT_PUBLIC_SECRET_KEY ? process.env.NEXT_PUBLIC_SECRET_KEY : 'null';
@@ -14,8 +14,7 @@ export default async function Home() {
     apiKey = decrypt(cookieApiKey, secretKey);
   }
 
-  const [calendarData, notices, events, majorUpdates] = await Promise.all([
-      loadCalendar(apiKey),
+  const [notices, events, majorUpdates] = await Promise.all([
       loadNotices(apiKey),
       loadEvents(apiKey),
       loadMajorUpdates()
@@ -23,12 +22,6 @@ export default async function Home() {
 
   return (
     <HomeClient
-      gate={calendarData.gate}
-      boss={calendarData.boss}
-      islands={calendarData.islands}
-      islandTime={calendarData.islandTime ? calendarData.islandTime.format() : null}
-      islandDatas={calendarData.islandDatas}
-      isInspection={calendarData.isInspection}
       notices={notices}
       events={events}
       majorUpdates={majorUpdates}/>
