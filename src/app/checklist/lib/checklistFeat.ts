@@ -168,6 +168,7 @@ export async function loadChecklist(
                 nickname: character.nickname,
                 memo: '',
                 level: character.level,
+                combatPower: character.combatPower ?? 0,
                 job: character.job,
                 server: character.server,
                 day: {
@@ -1997,7 +1998,21 @@ export type SearchCharacter = {
     server: string,
     level: number,
     job: string,
+    combatPower: number,
     isCheck: boolean
+}
+
+export async function loadCharacterCombatPower(nickname: string): Promise<number | null> {
+    try {
+        const response = await fetch(`/api/lostark?value=${encodeURIComponent(nickname)}&code=1`);
+        if (!response.ok) return null;
+        const profile = await response.json();
+        const value = Number(String(profile?.CombatPower ?? '').replaceAll(',', ''));
+        return Number.isFinite(value) && value >= 0 && profile?.CombatPower !== null && profile?.CombatPower !== undefined
+            ? Math.round(value * 100) / 100 : null;
+    } catch {
+        return null;
+    }
 }
 export function useClickLoadCharacters(
     value: string,
@@ -2047,6 +2062,7 @@ export function useClickLoadCharacters(
                     server: item.ServerName,
                     level: Number(item.ItemAvgLevel.replaceAll(',', '')),
                     job: item.CharacterClassName,
+                    combatPower: 0,
                     isCheck: false
                 });
             }
@@ -2164,10 +2180,12 @@ export async function handleAddCharacter(
     setLoadingAdd(true);
     for (const item of result) {
         if (item.isCheck) {
+            const combatPower = await loadCharacterCombatPower(item.nickname) ?? item.combatPower;
             const checkCharacter: CheckCharacter = {
                 nickname: item.nickname,
                 memo: '',
                 level: item.level,
+                combatPower,
                 job: item.job,
                 server: item.server,
                 day: {
@@ -2407,6 +2425,29 @@ export async function handleUpdateParadisePower(
         return false;
     }
     return true;
+}
+
+export async function handleUpdateCombatPower(
+    checklist: CheckCharacter[], nickname: string, combatPower: number, dispatch: AppDispatch
+): Promise<boolean> {
+    if (!Number.isFinite(combatPower) || combatPower < 0 || Math.abs(combatPower * 100 - Math.round(combatPower * 100)) > 1e-8) return false;
+    const userStr = sessionStorage.getItem('user');
+    const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
+    const character = checklist.find(item => item.nickname === nickname);
+    if (!storedUser?.id || !character) return false;
+    try {
+        const response = await fetch('/api/checklist/list', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: storedUser.id, nickname, combatPower, type: 'update-combat-power' })
+        });
+        if (!response.ok) throw new Error('전투력을 저장하지 못했습니다.');
+        dispatch(saveData(checklist.map(item => item.nickname === nickname ? { ...item, combatPower } : item)));
+        return true;
+    } catch {
+        addToast({ title: '전투력 저장 실패', description: '잠시 후 다시 시도해주세요.', color: 'danger' });
+        return false;
+    }
 }
 
 export async function handleHallsHourglassCheck(

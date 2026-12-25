@@ -9,6 +9,7 @@ const characterFields: Record<keyof CheckCharacter, true> = {
     hallsHourglassVisible: true,
     paradiseVisible: true,
     level: true,
+    combatPower: true,
     job: true,
     server: true,
     day: true,

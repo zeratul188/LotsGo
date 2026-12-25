@@ -41,6 +41,7 @@ import {
 } from "../lib/checklistFeat";
 import { getOtherGoldTotal } from "../lib/otherGold";
 import JobEmblemIcon from "@/Icons/JobEmblemIcon";
+import AttackIcon from "@/Icons/AttackIcon";
 import ParadiseIcon from "@/Icons/ParadiseIcon";
 import OtherGoldManager from "./OtherGoldManager";
 import AnimatedNumber from "./AnimatedNumber";
@@ -621,7 +622,7 @@ export default function ChecklistTableView({
                                             <JobEmblemIcon job={character.job} size={38} className="shrink-0"/>
                                             <div className="min-w-0 grow">
                                                 <p className={clsx("truncate font-semibold", character.nickname.length >= 12 ? "text-[15px]" : "text-sm")}>{character.nickname}</p>
-                                                <p className="mt-0.5 truncate text-[11px] text-default-500">Lv.{character.level} · {character.job}</p>
+                                                <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-default-500">Lv.{character.level}<AttackIcon size={10} className="shrink-0"/><span className="text-danger">{(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span> · {character.job}</p>
                                                 <div className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-warning-700 dark:text-warning-400">
                                                     {character.isGold && <img src="/icons/gold.png" alt="" className="h-3.5 w-3.5"/>}
                                                     <AnimatedNumber value={getCompleteGoldCharacter(bosses, character) + getOtherGoldTotal(character)}/>
@@ -643,7 +644,7 @@ export default function ChecklistTableView({
                                                 <JobEmblemIcon job={character.job} size={32} className="shrink-0"/>
                                                 <div className="min-w-0">
                                                     <p className="truncate text-sm font-semibold text-foreground">{character.nickname}</p>
-                                                    <p className="text-[11px] text-default-500">Lv.{character.level} · {character.job}</p>
+                                                    <p className="flex items-center gap-1 text-[11px] text-default-500">Lv.{character.level}<AttackIcon size={10} className="shrink-0"/><span className="text-danger">{(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span> · {character.job}</p>
                                                 </div>
                                             </div>
                                             <div className="px-4">

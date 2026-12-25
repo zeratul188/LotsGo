@@ -34,6 +34,9 @@ export function normalizeChecklist(value: unknown): CheckCharacter[] {
             hallsHourglassVisible: item.hallsHourglassVisible !== false,
             paradiseVisible: item.paradiseVisible !== false,
             level: item.level ?? 0,
+            combatPower: typeof item.combatPower === 'number' && Number.isFinite(item.combatPower)
+                ? Math.max(0, Math.round(item.combatPower * 100) / 100)
+                : 0,
             job: item.job ?? '',
             server: item.server ?? '',
             day: item.day ?? defaultDay,

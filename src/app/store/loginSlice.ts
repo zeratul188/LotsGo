@@ -3,6 +3,7 @@ import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 export type Character = {
     nickname: string,
     level: number,
+    combatPower?: number,
     server: string,
     job: string
 }

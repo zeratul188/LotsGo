@@ -48,6 +48,25 @@ export async function POST(req: NextRequest) {
         let characterIndex = -1, checklistIndex = -1, listIndex = -1;
         
         switch(body.type) {
+            case 'update-combat-power': {
+                const nickname = typeof body.nickname === 'string' ? body.nickname.trim() : '';
+                const combatPower = body.combatPower;
+                if (!nickname || typeof combatPower !== 'number' || !Number.isFinite(combatPower)
+                    || combatPower < 0 || combatPower > 999999999
+                    || Math.abs(combatPower * 100 - Math.round(combatPower * 100)) > 1e-8) {
+                    return NextResponse.json({ error: 'Invalid combat power request.' }, { status: 400 });
+                }
+                const storedChecklist = (targetDoc.data().checklist ?? []) as CheckCharacter[];
+                const characterIndex = findIndexByNickname(storedChecklist, nickname);
+                if (characterIndex === -1) {
+                    return NextResponse.json({ error: 'Character not found.' }, { status: 404 });
+                }
+                const nextChecklist = storedChecklist.map((character, index) => index === characterIndex
+                    ? { ...character, combatPower: Math.round(combatPower * 100) / 100 }
+                    : character);
+                await updateChecklist(nextChecklist);
+                return NextResponse.json({ message: 'Combat power saved.' }, { status: 200 });
+            }
             case 'update-memo': {
                 const nickname = typeof body.nickname === 'string' ? body.nickname : '';
                 const memo = typeof body.memo === 'string' ? body.memo.trim() : null;

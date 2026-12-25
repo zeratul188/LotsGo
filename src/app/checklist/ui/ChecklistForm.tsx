@@ -97,6 +97,8 @@ import {
     handleSelectAccount, 
     handleUpdateMemo,
     handleUpdateParadisePower,
+    handleUpdateCombatPower,
+    loadCharacterCombatPower,
     handleHallsHourglassCheck,
     handleParadiseCheck,
     handleFixedContentVisibility,
@@ -146,6 +148,7 @@ import CheckIcon from "@/Icons/CheckIcon";
 import CharacterIcon from "@/Icons/CharacterIcon";
 import BusIcon from "@/Icons/BusIcon";
 import JobEmblemIcon from "@/Icons/JobEmblemIcon";
+import AttackIcon from "@/Icons/AttackIcon";
 import GoldAnalysis from "./GoldAnalysis";
 import RaidIcon from "@/Icons/RaidIcon";
 import JobAvatar from "@/Icons/JobAvatar";
@@ -1532,7 +1535,7 @@ export function ChecklistComponent({
                                     <div className="flex grow flex-row md960:flex-col items-center">
                                         <div className="grow-1 w-full">
                                             <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs dark:[&>span]:text-sky-300">
-                                                <p className="min-w-0 truncate fadedtext">{character.job} · Lv.{character.level}</p>
+                                                <p className="flex min-w-0 items-center gap-1 truncate fadedtext">{character.job} · Lv.{character.level}<AttackIcon size={10} className="shrink-0"/><span className="text-danger">{(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span></p>
                                                 {isAutoChecklistSharing && autoChecklistNickname === character.nickname ? (
                                                     <span className="shrink-0 font-medium text-primary">자동 체크 중...</span>
                                                 ) : null}
@@ -2549,7 +2552,29 @@ export function SettingButton({
     onOpenDailyContentManager
 }: SettingButtonProps) {
     const [isOpenAccount, setOpenAccount] = useState(false);
+    const [isOpenCombatPower, setOpenCombatPower] = useState(false);
+    const [combatPowerDraft, setCombatPowerDraft] = useState(checklist[characterIndex]?.combatPower ?? 0);
+    const [isSavingCombatPower, setSavingCombatPower] = useState(false);
+    const [isLoadingCombatPower, setLoadingCombatPower] = useState(false);
     const onOpenChangeAccount = (isOpen: boolean) => setOpenAccount(isOpen);
+    const character = checklist[characterIndex];
+    const saveCombatPower = async () => {
+        if (!Number.isFinite(combatPowerDraft) || combatPowerDraft < 0 || Math.abs(combatPowerDraft * 100 - Math.round(combatPowerDraft * 100)) > 1e-8) {
+            addToast({ title: '전투력 입력 확인', description: '0 이상의 전투력을 소수점 둘째 자리까지 입력해주세요.', color: 'warning' });
+            return;
+        }
+        setSavingCombatPower(true);
+        const saved = await handleUpdateCombatPower(checklist, character.nickname, combatPowerDraft, dispatch);
+        setSavingCombatPower(false);
+        if (saved) setOpenCombatPower(false);
+    };
+    const autoLoadCombatPower = async () => {
+        setLoadingCombatPower(true);
+        const power = await loadCharacterCombatPower(character.nickname);
+        setLoadingCombatPower(false);
+        if (power === null) addToast({ title: '전투력 조회 실패', description: '프로필에 전투력 정보가 없거나 조회할 수 없습니다.', color: 'danger' });
+        else setCombatPowerDraft(power);
+    };
     return (
         <>
             <Dropdown placement="bottom-end">
@@ -2565,6 +2590,7 @@ export function SettingButton({
                     </Button>
                 </DropdownTrigger>
                 <DropdownMenu aria-label="캐릭터 설정 메뉴" variant="flat" className="min-w-[190px] p-1">
+                    <DropdownItem key="combat-power" onPress={() => { setCombatPowerDraft(character.combatPower ?? 0); setOpenCombatPower(true); }}>전투력 설정</DropdownItem>
                     {onOpenDailyContentManager ? <DropdownItem key="daily-content" startContent={<SettingIcon size={16}/>} onPress={onOpenDailyContentManager}>일일 콘텐츠 설정</DropdownItem> : null}
                     <DropdownItem 
                         key="gold"
@@ -2606,6 +2632,12 @@ export function SettingButton({
                         }}>캐릭터 삭제</DropdownItem>
                 </DropdownMenu>
             </Dropdown>
+            <Modal isOpen={isOpenCombatPower} onOpenChange={setOpenCombatPower} placement="center" size="sm">
+                <ModalContent>{close => <><ModalHeader>{character.nickname} 전투력</ModalHeader><ModalBody>
+                    <NumberInput label="전투력" labelPlacement="outside" minValue={0} step={0.01} value={combatPowerDraft} onValueChange={setCombatPowerDraft}/>
+                    <Button variant="flat" color="primary" isLoading={isLoadingCombatPower} onPress={() => void autoLoadCombatPower()}>프로필에서 자동 불러오기</Button>
+                </ModalBody><ModalFooter><Button variant="light" onPress={close}>취소</Button><Button color="primary" isLoading={isSavingCombatPower} onPress={() => void saveCombatPower()}>저장</Button></ModalFooter></>}</ModalContent>
+            </Modal>
             <SelectAccountModal
                 accounts={accounts}
                 setAccounts={setAccounts}
