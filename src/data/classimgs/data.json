@@ -69,6 +69,10 @@
             "type": "success"
         },
         {
+            "job": "트레이서",
+            "type": "success"
+        },
+        {
             "job": "바드",
             "type": "primary"
         },
