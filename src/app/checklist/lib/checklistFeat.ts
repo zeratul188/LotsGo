@@ -75,6 +75,7 @@ export async function loadChecklist(
     const bootstrapData: {
         checklist: CheckCharacter[],
         schemaVersion?: number,
+        daySchemaVersion?: number,
         biweekly: number
     } = await res.json();
     setBiweekly(bootstrapData.biweekly);
@@ -123,6 +124,30 @@ export async function loadChecklist(
             }
             checklist = migrated;
         }
+        if ((bootstrapData.daySchemaVersion ?? 1) < 2) {
+            const requestMigration = (token: string) => fetch('/api/checklist/list', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', authorization: `Bearer ${token}` },
+                body: JSON.stringify({ id, type: 'migrate-day-v2' })
+            });
+            let token = sessionStorage.getItem('token') ?? '';
+            let response = await requestMigration(token);
+            if (response.status === 401) {
+                const refresh = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
+                const data = await refresh.json().catch(() => null);
+                if (refresh.ok && typeof data?.accessToken === 'string') {
+                    token = data.accessToken;
+                    sessionStorage.setItem('token', token);
+                    response = await requestMigration(token);
+                }
+            }
+            if (!response.ok) {
+                addToast({ title: '일일 콘텐츠 전환 실패', description: '새로고침 후 다시 시도해주세요.', color: 'danger' });
+                setLoading(false);
+                return;
+            }
+            checklist = (await response.json()).checklist;
+        }
         dispatch(saveData(checklist));
         setLoading(false);
     } else {
@@ -143,6 +168,10 @@ export async function loadChecklist(
                 job: character.job,
                 server: character.server,
                 day: {
+                    adventure: 0,
+                    adventureRest: 0,
+                    adventureUsing: 0,
+                    adventureRestUses: [],
                     dungeon: 0,
                     dungeonBouus: 0,
                     dungeonUsing: 0,
@@ -266,7 +295,7 @@ export function useChangeBlessing(life: number, max: number, setBlessing: SetSta
 function initialWeekContents(level: number, bosses: Boss[], notImportedList: string[], combatPower = 0): Checklist[] {
     const character = {
         nickname: '', memo: '', level, combatPower, job: '', server: '',
-        day: { dungeon: 0, dungeonBouus: 0, dungeonUsing: 0, boss: 0, bossBonus: 0, bossUsing: 0, quest: 0, questBonus: 0, questUsing: 0 },
+        day: { adventure: 0, adventureRest: 0, adventureUsing: 0, adventureRestUses: [], dungeon: 0, dungeonBouus: 0, dungeonUsing: 0, boss: 0, bossBonus: 0, bossUsing: 0, quest: 0, questBonus: 0, questUsing: 0 },
         checklist: [], daylist: [], weeklist: [], isGold: true, otherGold: 0, otherGoldRecords: [], position: 0, account: '본계정'
     } as CheckCharacter;
     return buildAutoRegisteredChecklist([character], bosses, { autoDeleteUnselectedRaids: true })[0]?.checklist
@@ -618,6 +647,7 @@ export function getServerList(checklist: CheckCharacter[]): string[] {
 // 일일콘텐츠 타입별 문자열 반환 함수
 export function getDayName(type: string, level: number): string {
     switch(type) {
+        case '모험가 의뢰': return '모험가 의뢰';
         case '전선': 
             return level >= 1730 ? '혼돈의 균열' : '쿠르잔 전선';
         case '가디언': return '가디언 토벌';
@@ -637,6 +667,10 @@ export function getTypeDayValue(character: CheckCharacter, type: string): DayVal
         restValue: 0
     }
     switch(type) {
+        case '모험가 의뢰':
+            result.value = character.day.adventure ?? 0;
+            result.restValue = character.day.adventureRest ?? 0;
+            break;
         case '전선': 
             result.value = character.day.dungeon;
             result.restValue = character.day.dungeonBouus;
@@ -656,6 +690,7 @@ export function getTypeDayValue(character: CheckCharacter, type: string): DayVal
 // 알알 콘텐츠 휴식 게이지 최대치 반환 함수
 export function getMaxRestValue(type: string): number {
     switch(type) {
+        case '모험가 의뢰': return 10;
         case '전선': return 200;
         case '가디언': case '에포나': return 100;
         default: return 0;
@@ -668,7 +703,8 @@ export function useOnClickDayCheck(
     nickname: string,
     type: string,
     day: Day,
-    dispatch: AppDispatch
+    dispatch: AppDispatch,
+    targetCount?: number
 ) {
     const max = type === '에포나' ? 3 : 1;
     const onceRest = getMaxRestValue(type)/5;
@@ -679,6 +715,24 @@ export function useOnClickDayCheck(
         const updatedDay = { ...day };
         const prevDay = {...day};
         switch(type) {
+            case '모험가 의뢰': {
+                const previousCount = updatedDay.adventure ?? 0;
+                const nextCount = targetCount ?? (previousCount === 5 ? 0 : 5);
+                const rest = updatedDay.adventureRest ?? 0;
+                const usedSlots = updatedDay.adventureRestUses ?? Array.from({ length: updatedDay.adventureUsing ?? 0 }, (_, index) => index);
+                if (nextCount > previousCount) {
+                    const consumed = Math.min(nextCount - previousCount, Math.floor(rest));
+                    updatedDay.adventureRest = rest - consumed;
+                    updatedDay.adventureRestUses = [...usedSlots, ...Array.from({ length: consumed }, (_, index) => previousCount + index)];
+                } else {
+                    const refunded = usedSlots.filter(slot => slot >= nextCount).length;
+                    updatedDay.adventureRest = Math.min(10, rest + refunded);
+                    updatedDay.adventureRestUses = usedSlots.filter(slot => slot < nextCount);
+                }
+                updatedDay.adventureUsing = updatedDay.adventureRestUses.length;
+                updatedDay.adventure = nextCount;
+                break;
+            }
             case "전선":
                 if (updatedDay.dungeon === max) {
                     updatedDay.dungeon = 0;
@@ -1203,8 +1257,7 @@ export function useOnClickSaveRestValue(
     characterIndex: number,
     dispatch: AppDispatch,
     setLoadingSave: SetStateFn<boolean>,
-    dungeon: number,
-    boss: number,
+    adventureRest: number,
     onClose: () => void
 ) {
     const userStr = sessionStorage.getItem('user');
@@ -1213,12 +1266,7 @@ export function useOnClickSaveRestValue(
     const prevDay = {...checklist[characterIndex].day};
     const newDay: Day = {
         ...checklist[characterIndex].day,
-        dungeonBouus: dungeon,
-        dungeonUsing: 0,
-        bossBonus: boss,
-        bossUsing: 0,
-        questBonus: 0,
-        questUsing: 0
+        adventureRest
     }
     return async () => {
         setLoadingSave(true);
@@ -1859,6 +1907,10 @@ export function useClickUpdatedCharacters(
                 }
             }
         }
+        for (const character of newChecklist) {
+            const combatPower = await loadCharacterCombatPower(character.nickname);
+            if (combatPower !== null) character.combatPower = combatPower;
+        }
         dispatch(removeCharacter(newChecklist));
         const updatedRes = await fetch(`/api/checklist/list`, {
             method: 'POST',
@@ -2089,6 +2141,10 @@ export async function handleAddCharacter(
                 job: item.job,
                 server: item.server,
                 day: {
+                    adventure: 0,
+                    adventureRest: 0,
+                    adventureUsing: 0,
+                    adventureRestUses: [],
                     dungeon: 0,
                     dungeonBouus: 0,
                     dungeonUsing: 0,
@@ -2663,32 +2719,27 @@ export async function handleResetChecklist(
             const day = section.day || {};
             const daylist = Array.isArray(section.daylist) ? section.daylist : [];
 
-            const currentDungeonBonus = day.dungeonBouus ?? 0;
-            const currentBossBonus = day.bossBonus ?? 0;
             const currentQuestBonus = day.questBonus ?? 0;
 
-            const dungeon = day.dungeon ?? 0;
-            const boss = day.boss ?? 0;
             const quest = day.quest ?? 0;
-
-            let newDungeonBonus = currentDungeonBonus + (1 - dungeon) * 20;
-            newDungeonBonus = Math.min(newDungeonBonus, 200);
-
-            let newBossBonus = currentBossBonus + (1 - boss) * 10;
-            newBossBonus = Math.min(newBossBonus, 100);
 
             let newQuestBonus = currentQuestBonus + (3 - quest) * 10;
             newQuestBonus = Math.min(newQuestBonus, 100);
+            const newAdventureRest = Math.min(10, (day.adventureRest ?? 0) + (5 - (day.adventure ?? 0)) * 0.5);
             const checklistSection = Array.isArray(section.checklist) ? section.checklist : [];
             const weeklist = Array.isArray(section.weeklist) ? section.weeklist : [];
             const updatedSection = {
                 ...section,
                 day: {
+                    adventure: 0,
+                    adventureRest: newAdventureRest,
+                    adventureUsing: 0,
+                    adventureRestUses: [],
                     dungeon: 0,
-                    dungeonBouus: newDungeonBonus,
+                    dungeonBouus: 0,
                     dungeonUsing: 0,
                     boss: 0,
-                    bossBonus: newBossBonus,
+                    bossBonus: 0,
                     bossUsing: 0,
                     quest: 0,
                     questBonus: newQuestBonus,

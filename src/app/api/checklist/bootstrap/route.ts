@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
         return NextResponse.json({
             checklist: normalizeChecklist(data.checklist),
             schemaVersion: Number.isInteger(data.checklistSchemaVersion) ? data.checklistSchemaVersion : 1,
+            daySchemaVersion: Number.isInteger(data.daySchemaVersion) ? data.daySchemaVersion : 1,
             biweekly: Number(biweeklySnapshot.val() ?? 0)
         });
     } catch (error) {

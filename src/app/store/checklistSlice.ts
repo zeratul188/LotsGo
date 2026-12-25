@@ -3,6 +3,10 @@ import type { OtherGoldRecord } from "@/app/checklist/model/types"
 import { normalizeOtherGoldRecords } from "@/app/checklist/lib/otherGold"
 
 export type Day = {
+    adventure?: number,
+    adventureRest?: number,
+    adventureUsing?: number,
+    adventureRestUses?: number[],
     dungeon: number,
     dungeonBouus: number,
     dungeonUsing: number,

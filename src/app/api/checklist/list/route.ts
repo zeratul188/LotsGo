@@ -51,6 +51,36 @@ export async function POST(req: NextRequest) {
         let characterIndex = -1, checklistIndex = -1, listIndex = -1;
         
         switch(body.type) {
+            case 'migrate-day-v2': {
+                const authHeader = req.headers.get('authorization');
+                if (!authHeader?.startsWith('Bearer ')) return NextResponse.json({ error: 'Login required.' }, { status: 401 });
+                let decoded: { id: string, sessionId: string };
+                try {
+                    decoded = jwt.verify(authHeader.slice(7), JWT_SECRET) as { id: string, sessionId: string };
+                } catch {
+                    return NextResponse.json({ error: 'Invalid login token.' }, { status: 401 });
+                }
+                if (!decoded.id || !decoded.sessionId || decoded.id !== id) return NextResponse.json({ error: 'Member mismatch.' }, { status: 403 });
+                const { adminDB } = await import('@/utiils/firebaseAdmin');
+                const sessionSnapshot = await adminDB.collection('sessions').doc(decoded.sessionId).get();
+                if (!sessionSnapshot.exists || sessionSnapshot.data()?.revoked || sessionSnapshot.data()?.userId !== decoded.id) {
+                    return NextResponse.json({ error: 'Session expired.' }, { status: 401 });
+                }
+                const result = await runTransaction(firestore, async transaction => {
+                    const currentSnapshot = await transaction.get(docRef);
+                    const current = currentSnapshot.data();
+                    if (!current) return null;
+                    if (Number(current.daySchemaVersion ?? 1) >= 2) return normalizeChecklist(current.checklist);
+                    const migrated = normalizeChecklist(current.checklist).map(character => ({
+                        ...character,
+                        day: { adventure: 0, adventureRest: 0, adventureUsing: 0, adventureRestUses: [], quest: character.day.quest ?? 0, questBonus: character.day.questBonus ?? 0, questUsing: character.day.questUsing ?? 0 }
+                    }));
+                    transaction.update(docRef, { checklist: selectChecklistCharacterFields(migrated), daySchemaVersion: 2 });
+                    return migrated;
+                });
+                if (!result) return NextResponse.json({ error: 'Member not found.' }, { status: 404 });
+                return NextResponse.json({ checklist: result, daySchemaVersion: 2 });
+            }
             case 'migrate-checklist-v2':
             case 'migrate-checklist-v3': {
                 const targetVersion = body.type === 'migrate-checklist-v3' ? 3 : 2;
@@ -228,7 +258,7 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json({ message: 'Fixed content visibility saved.' }, { status: 200 });
             }
             case 'init':
-                await updateDoc(docRef, { checklist, checklistSchemaVersion: 3 });
+                await updateDoc(docRef, { checklist, checklistSchemaVersion: 3, daySchemaVersion: 2 });
                 return NextResponse.json({ message: '데이터 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'edit-day':
                 const day: Day = body.day;

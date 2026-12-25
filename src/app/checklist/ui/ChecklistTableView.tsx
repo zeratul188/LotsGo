@@ -24,11 +24,9 @@ import {
     getChecklistContentGoldSummary,
     getCompleteBoundGoldCharacter,
     getCompleteGoldCharacter,
-    getDayName,
     getIndexByNickname,
     getSimpleBossName,
     getTextColorByDifficulty,
-    getTypeDayValue,
     handleDayListCheck,
     handleParadiseCheck,
     handleWeekBonusCheckStage,
@@ -113,26 +111,6 @@ function StageModeIcon({ mode }: { mode: 'companion' | 'party' }) {
 }
 
 
-function DailyContentIcon({ type }: { type: '전선' | '가디언' }) {
-    const image = type === '전선' ? '/icons/chaos-rift.png' : '/icons/guardian-daily.png';
-    const size = type === '전선' ? 'contain' : '150%';
-    return (
-        <span
-            aria-hidden="true"
-            className="block h-6 w-6 bg-current"
-            style={{
-                maskImage: `url(${image})`,
-                WebkitMaskImage: `url(${image})`,
-                maskSize: size,
-                WebkitMaskSize: size,
-                maskPosition: 'center',
-                WebkitMaskPosition: 'center',
-                maskRepeat: 'no-repeat',
-                WebkitMaskRepeat: 'no-repeat'
-            }}/>
-    );
-}
-
 function OtherTasksPopover({
     label,
     items,
@@ -197,50 +175,37 @@ function OtherTasksPopover({
     );
 }
 
-function DailyContentCell({
-    character,
-    checklist,
-    characterIndex,
-    dispatch
-}: {
+function DailyContentCell({ character, checklist, characterIndex, dispatch }: {
     character: CheckCharacter;
     checklist: CheckCharacter[];
     characterIndex: number;
     dispatch: AppDispatch;
 }) {
+    const completed = character.day.adventure ?? 0;
+    const rest = character.day.adventureRest ?? 0;
+    const restSlots = Math.min(5, Math.floor(rest + (character.day.adventureRestUses?.length ?? character.day.adventureUsing ?? 0)));
     return (
         <div className="flex h-full min-h-20 flex-col divide-y divide-default-200 dark:divide-white/10">
-            {(['전선', '가디언'] as const).map(type => {
-                const dayValue = getTypeDayValue(character, type);
-                const isChecked = dayValue.value > 0;
-                const restStep = type === '전선' ? 40 : 20;
-                const restDots = Math.min(5, Math.max(0, Math.floor(dayValue.restValue / restStep)));
-                const label = getDayName(type, character.level);
-                return (
-                    <button
-                        key={type}
-                        type="button"
-                        onClick={useOnClickDayCheck(checklist, character.nickname, type, character.day, dispatch)}
-                        aria-label={`${character.nickname} ${label} ${isChecked ? '완료 해제' : '완료'} · 휴식 게이지 ${dayValue.restValue}`}
-                        aria-pressed={isChecked}
-                        className={clsx(
-                            "flex min-h-0 w-full flex-1 cursor-pointer items-center justify-between gap-1 px-2 text-[10px] font-semibold leading-none transition-colors duration-[400ms] ease-out motion-reduce:transition-none",
-                            type === '전선'
-                                ? isChecked ? "bg-purple-600 text-white hover:bg-purple-700" : "bg-purple-50 text-purple-700 hover:bg-purple-100 dark:bg-purple-950/50 dark:text-purple-300 dark:hover:bg-purple-900/60"
-                                : isChecked ? "bg-red-600 text-white hover:bg-red-700" : "bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/50 dark:text-red-300 dark:hover:bg-red-900/60"
-                        )}>
-                        <span className="flex min-w-0 items-center gap-1"><span className="shrink-0 [&>span]:h-3 [&>span]:w-3"><DailyContentIcon type={type}/></span><span className="truncate">{label}</span></span>
-                        {restDots > 0 && <span aria-label={`휴식 ${restDots}개`} className="flex shrink-0 items-center gap-0.5">{Array.from({ length: restDots }, (_, index) => <span key={index} className="h-1 w-1 rounded-full bg-green-500"/>)}</span>}
-                    </button>
-                );
-            })}
-            {character.daylist.length > 0 && (
-                <OtherTasksPopover label="일일 기타 숙제" items={character.daylist} onCheck={index => handleDayListCheck(checklist, characterIndex, index, dispatch)} isFixedCell/>
-            )}
+            <div className="flex min-h-16 flex-col justify-center text-xs">
+                <div className="flex items-center justify-between gap-1 px-2 py-1"><span className="truncate font-semibold">모험가 의뢰</span><span className="shrink-0 text-default-500">휴식 {rest.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span></div>
+                <div className="grid grid-cols-5 border-y border-default-200 dark:border-default-700">
+                    {Array.from({ length: 5 }, (_, index) => {
+                        const isCompleted = completed > index;
+                        const hasRest = index < restSlots;
+                        return <button key={index} type="button"
+                            aria-label={`${character.nickname} 모험가 의뢰 ${index + 1}회 ${isCompleted ? '완료 해제' : '완료'}${hasRest && !isCompleted ? ', 휴식 가능' : ''}`}
+                            aria-pressed={isCompleted}
+                            onClick={useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === index + 1 ? index : index + 1)}
+                            className={clsx('flex h-7 min-w-0 cursor-pointer items-center justify-center border-r border-default-200 last:border-r-0 focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-success dark:border-default-700', isCompleted ? 'bg-green-200 hover:bg-green-300 dark:bg-green-800/70 dark:hover:bg-green-700/70' : 'hover:bg-green-50 dark:hover:bg-green-950/30')}>
+                            {hasRest && !isCompleted ? <span aria-hidden="true" className="h-2 w-2 rounded-full bg-green-500 dark:bg-green-400"/> : null}
+                        </button>;
+                    })}
+                </div>
+            </div>
+            {character.daylist.length > 0 && <OtherTasksPopover label="일일 기타 숙제" items={character.daylist} onCheck={index => handleDayListCheck(checklist, characterIndex, index, dispatch)} isFixedCell/>}
         </div>
     );
 }
-
 function DelayedStageTooltip({ children, content }: { children: ReactNode; content: ReactNode }) {
     const [isOpen, setIsOpen] = useState(false);
     const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

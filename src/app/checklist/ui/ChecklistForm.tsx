@@ -37,7 +37,6 @@ import {
     addToast
 } from "@heroui/react";
 import { 
-    DayValue, 
     filterChecklist, 
     getAccounts, 
     getAssignedOnceStagesForAccount,
@@ -69,19 +68,16 @@ import {
     getCompleteChecklistByStage, 
     getCompleteGoldCharacter, 
     getCompleteSharedGoldCharacter, 
-    getDayName, 
     getDifficultyByStage, 
     getHaveBoundGolds, 
     getHaveGolds, 
     getHaveSharedGolds, 
     getIndexByNickname, 
-    getMaxRestValue, 
     getMissedBonusGoldByGoldCharacter,
     getServerList, 
     getSimpleBossName, 
     getTakeGold, 
     getTextColorByDifficulty, 
-    getTypeDayValue, 
     getWeekContents, 
     getWeekStages, 
     handleAddCharacter, 
@@ -722,7 +718,7 @@ export function ChecklistStatue({
                             <>
                                 <Button variant="light" size="sm" className={menuActionClass} startContent={<ChecklistMenuIcon name="order"/>} isDisabled={isLoadingData} onPress={() => onOpenChangePosition(true)}>순서 변경</Button>
                                 <Button variant="light" size="sm" className={menuActionClass} startContent={<ChecklistMenuIcon name="add"/>} isDisabled={isLoadingData} onPress={onOpen}>캐릭터 추가</Button>
-                                <Tooltip content="캐릭터 정보만 수정되며, 체크리스트는 영향을 주지 않습니다.">
+                                <Tooltip content="아이템 레벨과 전투력을 포함한 캐릭터 정보를 갱신합니다. 체크리스트는 유지됩니다.">
                                     <Button variant="light" size="sm" className={menuActionClass} startContent={<ChecklistMenuIcon name="refresh"/>} isDisabled={isDisableUpdate || isLoadingData} isLoading={isLoading} onPress={onClickUpdatedCharacters}>캐릭터 갱신</Button>
                                 </Tooltip>
                             </>
@@ -1530,10 +1526,9 @@ export function ChecklistComponent({
                                             <p className="text-sm font-semibold text-success-700 dark:text-success-400">일일 콘텐츠</p>
                                             <p className="text-[11px] fadedtext">매일 초기화되는 숙제</p>
                                         </div>
-                                        <Chip color="success" size="sm" variant="flat" radius="md">{character.daylist.length + 2}개</Chip>
+                                        <Chip color="success" size="sm" variant="flat" radius="md">{character.daylist.length + 1}개</Chip>
                                     </div>
-                                    <RestCheckButton checklist={checklist} character={character} type="전선" dispatch={dispatch}/>
-                                    <RestCheckButton checklist={checklist} character={character} type="가디언" dispatch={dispatch}/>
+                                    <AdventureCheckButton checklist={checklist} character={character} dispatch={dispatch}/>
                                     <div className="w-full">
                                         {character.daylist.map((item, idx) => (
                                             <AnimatedChecklistFrame
@@ -2447,73 +2442,21 @@ export function SettingButton({
     );
 }
 
-// 휴식 전용 체크 버튼 요소 (쿠르잔 전선, 가디언 토벌, 에포나 의뢰)
-type RestCheckButtonProps = {
-    checklist: CheckCharacter[],
-    character: CheckCharacter,
-    type: string,
-    dispatch: AppDispatch
-}
-function RestCheckButton({ checklist, character, type, dispatch }: RestCheckButtonProps) {
-    const dayValue: DayValue = getTypeDayValue(character, type);
-    const onClickDayCheck = useOnClickDayCheck(checklist, character.nickname, type, character.day, dispatch);
-    const isSelected = type === '에포나' ? dayValue.value === 3 : dayValue.value === 1;
-    return (
-        <AnimatedChecklistFrame
-            color="warning-muted"
-            isSelected={isSelected}
-            className="mt-2 box-border w-full max-w-full">
-            <Checkbox
-                aria-label={`${character.nickname}'s ${type}`}
-                size="sm"
-                color="warning"
-                lineThrough
-                radius="full"
-                isSelected={isSelected}
-                icon={AnimatedChecklistCheckIcon}
-                className="relative z-10 w-full p-0 pl-3.5 pr-2 py-1.5"
-                onChange={onClickDayCheck}>
-                {getDayName(type, character.level)} ({dayValue.value}/{type === '에포나' ? 3 : 1})
-            </Checkbox>
-            <div className={clsx(
-                "w-full h-[8px] mt-1 px-2",
-                type === '에포나' ? 'hidden' : 'block'
-            )}>
-                <RestComponent restValue={dayValue.restValue} type={type}/>
+function AdventureCheckButton({ checklist, character, dispatch }: { checklist: CheckCharacter[], character: CheckCharacter, dispatch: AppDispatch }) {
+    const completed = character.day.adventure ?? 0;
+    const rest = character.day.adventureRest ?? 0;
+    const toggleAll = useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === 5 ? 0 : 5);
+    return <AnimatedChecklistFrame color="warning-muted" isSelected={completed === 5} className="mt-2 w-full">
+        <div role="button" tabIndex={0} aria-label={`${character.nickname} 모험가 의뢰 전체 ${completed === 5 ? '해제' : '완료'}`}
+            onClick={() => void toggleAll()} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void toggleAll(); } }}
+            className="cursor-pointer rounded-md px-2 py-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-warning">
+            <div className="flex items-center justify-between gap-2 text-sm font-medium"><span>모험가 의뢰 ({completed}/5)</span><span className="text-xs text-default-500">휴식 {rest.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span></div>
+            <div className="mt-1 flex w-full items-center justify-between" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
+                {Array.from({ length: 5 }, (_, index) => <Checkbox key={index} size="sm" color="warning" aria-label={`${character.nickname} 모험가 의뢰 ${index + 1}회`} isSelected={completed > index}
+                    onValueChange={() => void useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === index + 1 ? index : index + 1)()}/>)}
             </div>
-            <div className="w-full flex gap-1 text-[10pt] mt-0.5 px-2">
-                <p className="fadedtext">휴식 게이지</p>
-                <p className="ml-auto">{dayValue.restValue}</p>
-            </div>
-        </AnimatedChecklistFrame>
-    )
-}
-
-// 휴식 게이지 요소
-type RestComponentProps = {
-    restValue: number,
-    type: string
-}
-function RestComponent({ restValue, type }: RestComponentProps) {
-    const maxRestValue = getMaxRestValue(type);
-    const countBlocks = restValue / (maxRestValue/10);
-
-    return (
-        <div className="flex w-full h-full gap-1">
-            {Array.from({ length: 5 }).map((_, index) => (
-                <div key={index} className="grow h-full flex">
-                    <div className={clsx(
-                        "grow border-1 border-r-0 border-gray-300 dark:border-gray-700",
-                        countBlocks >= (2*index + 1) ? 'bg-green-400 dark:bg-green-600' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                    )}/>
-                    <div className={clsx(
-                        "grow border-1 border-l-0 border-gray-300 dark:border-gray-700",
-                        countBlocks >= (2*index + 2) ? 'bg-green-400 dark:bg-green-600' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                    )}/>
-                </div>
-            ))}
         </div>
-    )
+    </AnimatedChecklistFrame>;
 }
 
 // 숙제 추가 및 삭제 Modal
@@ -2966,102 +2909,25 @@ type RestStatueComponentProps = {
     onClose: () => void
 }
 function RestStatueComponent({ checklist, dispatch, index, onClose }: RestStatueComponentProps) {
-    const initialRestValue = {
-        dungeon: checklist[index].day.dungeonBouus,
-        boss: checklist[index].day.bossBonus,
-        quest: checklist[index].day.questBonus
-    }
-    const [dungeon, setDungeon] = useState(initialRestValue.dungeon);
-    const [boss, setBoss] = useState(initialRestValue.boss);
+    const [rest, setRest] = useState(checklist[index].day.adventureRest ?? 0);
     const [isLoadingSave, setLoadingSave] = useState(false);
-    const onClickSaveRest = useOnClickSaveRestValue(checklist, index, dispatch, setLoadingSave, dungeon, boss, onClose);
+    const onClickSaveRest = useOnClickSaveRestValue(checklist, index, dispatch, setLoadingSave, rest, onClose);
     return (
         <div className="w-full space-y-4">
             <div className="rounded-xl border border-success-200/70 bg-success-50/30 p-4 dark:border-success-900/50 dark:bg-success-950/10">
-            <Progress
-                color="success"
-                radius="md"
-                value={dungeon}
-                maxValue={getMaxRestValue('전선')}
-                label={<RestLabel value={dungeon} maxValue={getMaxRestValue('전선')} title={getDayName('전선', checklist[index].level)}/>}/>
-            <div className="mt-3 flex w-full gap-2">
-                <Button
-                    color="danger"
-                    variant="flat"
-                    radius="md"
-                    size="sm"
-                    isDisabled={dungeon <= 0}
-                    className="grow"
-                    onPress={() => {
-                        const max = getMaxRestValue('전선')
-                        let value = dungeon - max/10;
-                        if (value < 0) value = 0;
-                        setDungeon(value);
-                    }}>감소</Button>
-                <Button
-                    color="success"
-                    variant="flat"
-                    radius="md"
-                    size="sm"
-                    isDisabled={dungeon >= getMaxRestValue('전선')}
-                    className="grow"
-                    onPress={() => {
-                        const max = getMaxRestValue('전선')
-                        let value = dungeon + max/10;
-                        if (value > max) value = max;
-                        setDungeon(value);
-                    }}>증가</Button>
-            </div></div>
-            <div className="rounded-xl border border-success-200/70 bg-success-50/30 p-4 dark:border-success-900/50 dark:bg-success-950/10">
-            <Progress
-                color="success"
-                radius="md"
-                value={boss}
-                maxValue={getMaxRestValue('가디언')}
-                label={<RestLabel value={boss} maxValue={getMaxRestValue('가디언')} title="가디언 토벌"/>}/>
-            <div className="mt-3 flex w-full gap-2">
-                <Button
-                    color="danger"
-                    variant="flat"
-                    radius="md"
-                    size="sm"
-                    isDisabled={boss <= 0}
-                    className="grow"
-                    onPress={() => {
-                        const max = getMaxRestValue('가디언')
-                        let value = boss - max/10;
-                        if (value < 0) value = 0;
-                        setBoss(value);
-                    }}>감소</Button>
-                <Button
-                    color="success"
-                    variant="flat"
-                    radius="md"
-                    size="sm"
-                    isDisabled={boss >= getMaxRestValue('가디언')}
-                    className="grow"
-                    onPress={() => {
-                        const max = getMaxRestValue('가디언')
-                        let value = boss + max/10;
-                        if (value > max) value = max;
-                        setBoss(value);
-                    }}>증가</Button>
-            </div></div>
-            <div className="rounded-xl border border-warning-200/70 bg-warning-50/50 p-4 text-sm dark:border-warning-900/50 dark:bg-warning-950/20">
-                <p className="font-semibold text-warning-700 dark:text-warning-400">저장 전 확인</p>
-                <p className="mt-1 fadedtext">휴식 게이지를 저장하면 사용된 게이지가 초기화됩니다. 체크를 해제한 경우에는 사용된 게이지를 환급받지 못합니다.</p>
+                <Progress color="success" radius="md" value={rest} maxValue={10}
+                    label={<RestLabel value={rest} maxValue={10} title="모험가 의뢰"/>}/>
+                <div className="mt-3 flex w-full gap-2">
+                    <Button color="danger" variant="flat" radius="md" size="sm" isDisabled={rest <= 0} className="grow"
+                        onPress={() => setRest(value => Math.max(0, value - 0.5))}>감소</Button>
+                    <Button color="success" variant="flat" radius="md" size="sm" isDisabled={rest >= 10} className="grow"
+                        onPress={() => setRest(value => Math.min(10, value + 0.5))}>증가</Button>
+                </div>
             </div>
-            <Button
-                fullWidth
-                color="primary"
-                radius="md"
-                isLoading={isLoadingSave}
-                className="font-medium"
-                onPress={onClickSaveRest}>저장</Button>
+            <Button fullWidth color="primary" radius="md" isLoading={isLoadingSave} className="font-medium" onPress={onClickSaveRest}>저장</Button>
         </div>
-    )
+    );
 }
-
 // 휴식 게이지 프로그레스바 라벨
 type RestLabelProps = {
     value: number,
@@ -3926,8 +3792,7 @@ export function NotLoginedComponent() {
         }
     ]
     const [samples, setSamples] = useState<Sample[]>(datas);
-    const [isA, setA] = useState(false);
-    const [isB, setB] = useState(true);
+    const [demoCompleted, setDemoCompleted] = useState(2);
     return (
         <div className="min-h-[calc(100vh-65px)] p-5 w-full max-w-[1280px] mx-auto">
             <div className="w-full sm:w-[max-content] mt-8 sm:mt-30 flex flex-col items-center mx-auto">
@@ -4068,78 +3933,10 @@ export function NotLoginedComponent() {
                                     variant="flat" 
                                     radius="sm"
                                     className="min-w-full text-center">일일 콘텐츠</Chip>
-                                <div 
-                                    className={clsx(
-                                        "max-w-full w-full mt-2 box-border p-1.5 pt-0.5",
-                                        isA ? "outline-2 outline-yellow-400 dark:outline-yellow-700 rounded-md bg-yellow-400/20 dark:bg-yellow-700/20" : ''
-                                    )}>
-                                    <Checkbox
-                                        size="sm"
-                                        color="warning"
-                                        lineThrough
-                                        radius="full"
-                                        isSelected={isA}
-                                        onValueChange={setA}
-                                        className="p-0 pl-2">
-                                        쿠르잔 전선
-                                    </Checkbox>
-                                    <div className={clsx(
-                                        "w-full h-[18px] relative mt-1",
-                                    )}>
-                                        <span className="w-full text-center text-[#444444] dark:text-[#aaaaaa] text-sm absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">휴식 게이지</span>
-                                            <div className="flex w-full h-full gap-1">
-                                            {Array.from({ length: 5 }).map((_, index) => (
-                                                <div key={index} className="grow h-full flex">
-                                                    <div className={clsx(
-                                                        "grow border-1 border-r-0 border-gray-300 dark:border-gray-700",
-                                                        index === 0 ? 'rounded-l-full' : '',
-                                                        4 >= (2*index + 1) ? 'bg-green-300 dark:bg-green-700' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                                                    )}/>
-                                                    <div className={clsx(
-                                                        "grow border-1 border-l-0 border-gray-300 dark:border-gray-700",
-                                                        index === 4 ? 'rounded-r-full' : '',
-                                                        4 >= (2*index + 2) ? 'bg-green-300 dark:bg-green-700' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                                                    )}/>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-                                <div 
-                                    className={clsx(
-                                        "max-w-full w-full mt-2 box-border p-1.5 pt-0.5",
-                                        isB ? "outline-2 outline-yellow-400 dark:outline-yellow-700 rounded-md bg-yellow-400/20 dark:bg-yellow-700/20" : ""
-                                    )}>
-                                    <Checkbox
-                                        size="sm"
-                                        color="warning"
-                                        lineThrough
-                                        radius="full"
-                                        isSelected={isB}
-                                        onValueChange={setB}
-                                        className="p-0 pl-2">
-                                        가디언 토벌
-                                    </Checkbox>
-                                    <div className={clsx(
-                                        "w-full h-[18px] relative mt-1",
-                                    )}>
-                                        <span className="w-full text-center text-[#444444] dark:text-[#aaaaaa] text-sm absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">휴식 게이지</span>
-                                            <div className="flex w-full h-full gap-1">
-                                            {Array.from({ length: 5 }).map((_, index) => (
-                                                <div key={index} className="grow h-full flex">
-                                                    <div className={clsx(
-                                                        "grow border-1 border-r-0 border-gray-300 dark:border-gray-700",
-                                                        index === 0 ? 'rounded-l-full' : '',
-                                                        5 >= (2*index + 1) ? 'bg-green-300 dark:bg-green-700' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                                                    )}/>
-                                                    <div className={clsx(
-                                                        "grow border-1 border-l-0 border-gray-300 dark:border-gray-700",
-                                                        index === 4 ? 'rounded-r-full' : '',
-                                                        5 >= (2*index + 2) ? 'bg-green-300 dark:bg-green-700' : "bg-[#111111]/15 dark:bg-[#111111]/30"
-                                                    )}/>
-                                                </div>
-                                            ))}
-                                        </div>
+                                <div className={clsx("mt-2 rounded-md border px-2 py-2", demoCompleted === 5 ? "border-warning-400 bg-warning-50 dark:bg-warning-950/20" : "border-default-200")}>
+                                    <p className="text-sm font-medium">모험가 의뢰 ({demoCompleted}/5)</p>
+                                    <div className="mt-2 flex w-full justify-between">
+                                        {Array.from({ length: 5 }, (_, index) => <Checkbox key={index} size="sm" color="warning" aria-label={String(index + 1) + "회 완료"} isSelected={demoCompleted > index} onValueChange={() => setDemoCompleted(demoCompleted === index + 1 ? index : index + 1)}/>)}
                                     </div>
                                 </div>
                                 <Button 
@@ -4198,7 +3995,7 @@ export function NotLoginedComponent() {
                     <h3 className="text-xl">숙제 주요 기능</h3>
                     <ul className="list-disc pl-4">
                         <li className="font-bold">⚔️ 일일 & 주간 숙제 기록</li>
-                        <p>각 캐릭터의 카오스 던전, 가디언 토벌, 에포나, 레이드 등 주요 콘텐츠 진행 상황을 기록할 수 있습니다.</p>
+                        <p>각 캐릭터의 모험가 의뢰, 레이드 등 주요 콘텐츠 진행 상황을 기록할 수 있습니다.</p>
                         <li className="font-bold">📊 캐릭터별 숙제 진행률 시각화</li>
                         <p>각 캐릭터의 숙제 완료 비율을 퍼센트로 확인할 수 있어, 숙제 누락 방지에 도움이 됩니다.</p>
                         <li className="font-bold">🧙 서버별 캐릭터 정렬</li>

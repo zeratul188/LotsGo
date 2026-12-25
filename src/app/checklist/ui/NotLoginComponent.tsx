@@ -293,7 +293,31 @@ function SettingButton({ size, checklist, setChecklist, characterIndex}: Setting
     );
 }
 
-// 휴식 전용 체크 버튼 요소 (쿠르잔 전선, 가디언 토벌, 에포나 의뢰)
+function AdventureDemoButton({ character, index, setChecklist }: { character: CheckCharacter, index: number, setChecklist: SetStateFn<CheckCharacter[]> }) {
+    const completed = character.day.adventure ?? 0;
+    const rest = character.day.adventureRest ?? 0;
+    const changeCount = (nextCount: number) => setChecklist(previous => previous.map((item, itemIndex) => {
+        if (itemIndex !== index) return item;
+        const usedSlots = item.day.adventureRestUses ?? Array.from({ length: item.day.adventureUsing ?? 0 }, (_, slot) => slot);
+        const currentRest = item.day.adventureRest ?? 0;
+        const currentCount = item.day.adventure ?? 0;
+        const consumed = nextCount > currentCount ? Math.min(nextCount - currentCount, Math.floor(currentRest)) : 0;
+        const nextUsedSlots = nextCount > currentCount
+            ? [...usedSlots, ...Array.from({ length: consumed }, (_, slot) => currentCount + slot)]
+            : usedSlots.filter(slot => slot < nextCount);
+        const refunded = nextCount < currentCount ? usedSlots.length - nextUsedSlots.length : 0;
+        return { ...item, day: { ...item.day, adventure: nextCount, adventureRest: Math.min(10, currentRest - consumed + refunded), adventureUsing: nextUsedSlots.length, adventureRestUses: nextUsedSlots } };
+    }));
+    return <div role="button" tabIndex={0} onClick={() => changeCount(completed === 5 ? 0 : 5)}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); changeCount(completed === 5 ? 0 : 5); } }}
+        className={clsx('mt-2 cursor-pointer rounded-lg border px-2 py-1.5', completed === 5 ? 'border-warning-300 bg-warning-50 dark:bg-warning-950/20' : 'border-transparent')}>
+        <div className="flex justify-between text-sm"><span>모험가 의뢰 ({completed}/5)</span><span>휴식 {rest}</span></div>
+        <div className="mt-1 flex w-full justify-between" onClick={event => event.stopPropagation()}>{Array.from({ length: 5 }, (_, slot) => <Checkbox key={slot} size="sm" color="warning" aria-label={`${slot + 1}회 완료`}
+            isSelected={completed > slot} onValueChange={() => changeCount(completed === slot + 1 ? slot : slot + 1)}/>)}</div>
+    </div>;
+}
+
+// 휴식 전용 체크 버튼 요소
 type RestCheckButtonProps = {
     checklist: CheckCharacter[],
     character: CheckCharacter,
@@ -505,8 +529,7 @@ function ChecklistComponent({ checklist, setChecklist, server, bosses }: Checkli
                             <div className="flex w-full flex-col gap-3 md960:flex-row">
                                 <div className="min-w-0 grow">
                                     <div className="mb-2 flex items-center justify-between gap-2 border-b border-success-200/70 pb-2 dark:border-success-900/50"><div><p className="text-sm font-semibold text-success-700 dark:text-success-400">일일 콘텐츠</p><p className="text-[11px] fadedtext">매일 초기화되는 숙제</p></div><Chip color="success" size="sm" variant="flat" radius="md">3개</Chip></div>
-                                    <RestCheckButton checklist={checklist} setChecklist={setChecklist} character={character} index={index} type="전선"/>
-                                    <RestCheckButton checklist={checklist} setChecklist={setChecklist} character={character} index={index} type="가디언"/>
+                                    <AdventureDemoButton character={character} index={index} setChecklist={setChecklist}/>
                                     <RestCheckButton checklist={checklist} setChecklist={setChecklist} character={character} index={index} type="에포나"/>
                                     <Button 
                                         color="success"

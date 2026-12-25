@@ -277,31 +277,21 @@ export const resetDayChecklist = onRequest({
             const day = section.day || {};
             const daylist = Array.isArray(section.daylist) ? section.daylist : [];
 
-            const currentDungeonBonus = day.dungeonBouus ?? 0;
-            const currentBossBonus = day.bossBonus ?? 0;
             const currentQuestBonus = day.questBonus ?? 0;
 
-            const dungeon = day.dungeon ?? 0;
-            const boss = day.boss ?? 0;
             const quest = day.quest ?? 0;
 
-            let newDungeonBonus = currentDungeonBonus + (1 - dungeon) * 20;
-            newDungeonBonus = Math.min(newDungeonBonus, 200);
-
-            let newBossBonus = currentBossBonus + (1 - boss) * 10;
-            newBossBonus = Math.min(newBossBonus, 100);
+            const newAdventureRest = Math.min(10, (day.adventureRest ?? 0) + (5 - (day.adventure ?? 0)) * 0.5);
 
             let newQuestBonus = currentQuestBonus + (3 - quest) * 10;
             newQuestBonus = Math.min(newQuestBonus, 100);
             const updatedSection = {
                 ...section,
                 day: {
-                    dungeon: 0,
-                    dungeonBouus: newDungeonBonus,
-                    dungeonUsing: 0,
-                    boss: 0,
-                    bossBonus: newBossBonus,
-                    bossUsing: 0,
+                    adventure: 0,
+                    adventureRest: newAdventureRest,
+                    adventureUsing: 0,
+                    adventureRestUses: [],
                     quest: 0,
                     questBonus: newQuestBonus,
                     questUsing: 0
@@ -316,7 +306,7 @@ export const resetDayChecklist = onRequest({
         const docRef = membersRef.doc(doc.id);
         updates.push({
           ref: docRef,
-          data : { checklist: updatedChecklist }
+          data : { checklist: updatedChecklist, daySchemaVersion: 2 }
         });
     });
 
