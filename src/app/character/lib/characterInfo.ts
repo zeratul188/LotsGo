@@ -48,7 +48,7 @@ function getProfile(file: CharacterFile, maxCombatPower: number): Profile {
         title: file.profile.Title || '-',
         guildName: file.profile.GuildName || '-',
         characterImageUrl: file.profile.CharacterImage || '-',
-        arkpassiveTitle: file.arkpassive.Title || '-',
+        arkpassiveTitle: file.arkpassive?.Title || '-',
         itemLevel: toNumber(file.profile.ItemAvgLevel),
         characterLevel: toNumber(file.profile.CharacterLevel),
         expeditionLevel: toNumber(file.profile.ExpeditionLevel),
@@ -58,7 +58,7 @@ function getProfile(file: CharacterFile, maxCombatPower: number): Profile {
         characterType: getCharacterType(file.arkpassive),
         honorPoint: toNumber(file.profile.HonorPoint),
         maxCombatPower: maxCombatPower < toNumber(file.profile.CombatPower) ? toNumber(file.profile.CombatPower) : maxCombatPower,
-        emblems: file.profile.Decorations.Emblems || []
+        emblems: file.profile.Decorations?.Emblems || []
     }
 }
 
@@ -452,7 +452,7 @@ function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
     const enlightenment: ArkpassiveItem[] = [];
     const jump: ArkpassiveItem[] = [];
     if (data) {
-        const dataPoints = data.Points;
+        const dataPoints = Array.isArray(data.Points) ? data.Points : [];
         for (const point of dataPoints) {
             const newPoint: ArkpassivePoint = {
                 type: point.Name,
@@ -462,13 +462,13 @@ function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
             }
             points.push(newPoint);
         }
-        const dataEffects = data.Effects;
+    const dataEffects = Array.isArray(data.Effects) ? data.Effects : [];
         for (const effect of dataEffects) {
             const parsedTooltip = JSON.parse(effect.ToolTip);
             const tip = getParsedText(parsedTooltip.Element_002?.value).replaceAll('|', '');
             const description = getParsedText(effect.Description);
             const tier = description.split('티어 ')[0].replaceAll(effect.Name, '');
-            const name = description.split('티어 ')[1].split(' Lv.')[0];
+            const name = (description.split('티어 ')[1] ?? '').split(' Lv.')[0];
             const level = description.split(' Lv.')[1];
             const newItem: ArkpassiveItem = {
                 tier: Number(tier),
@@ -652,7 +652,7 @@ function getCoreEffects(tooltip: unknown): CoreEffect[] {
                 const point = Number(match[1]);
                 const description = match[2]
                     .split('\n')
-                    .map((line) => line.trim())
+                    .map((line: string) => line.trim())
                     .filter(Boolean)
                     .join('\n');
 

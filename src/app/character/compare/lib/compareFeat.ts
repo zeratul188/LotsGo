@@ -1,8 +1,8 @@
-﻿import { addToast } from "@heroui/react";
+import { addToast } from "@heroui/react";
 import { decrypt } from "@/utiils/crypto";
 import { LoginUser } from "@/app/store/loginSlice";
 import { ArkGridOption, CharacterInfo } from "../../model/types";
-import { CharacterFile } from "../../lib/characterFeat";
+import { parseArmory } from "../../lib/characterFeat";
 import { getCharacterInfoByFile, toNumber } from "../../lib/characterInfo";
 import { ExpeditionCharacter } from "../../characterlist/model/types";
 import data from "@/data/characters/data.json";
@@ -162,75 +162,27 @@ function getArmCompareValue(character: ExpeditionCharacter | null): number | nul
 
 export async function loadCompareCharacterInfo(nickname: string): Promise<CharacterInfo | null> {
     const trimmedNickname = nickname.trim();
-    if (!trimmedNickname) {
-        return null;
-    }
-
-    const res = await fetch(`/api/characters?nickname=${trimmedNickname}`);
-    let shouldLoadFromApi = false;
-
-    if (res.ok) {
-        const data = await res.json();
-        if (data.date && data.character) {
-            const basedDate = new Date(data.date.seconds * 1000 + data.date.nanoseconds / 1_000_000);
-            const threeDaysInMs = 3 * 24 * 60 * 60 * 1000;
-            const now = new Date();
-            const hasPassed3Days = (now.getTime() - basedDate.getTime()) >= threeDaysInMs;
-
-            if (!hasPassed3Days) {
-                return data.character as CharacterInfo;
+    if (!trimmedNickname) return null;
+    try {
+        const response = await fetch(`/api/characters?nickname=${encodeURIComponent(trimmedNickname)}`);
+        if (response.ok) {
+            const cached = await response.json();
+            const cachedTime = cached.date && typeof cached.date === 'object' && 'seconds' in cached.date
+                ? Number(cached.date.seconds) * 1000 : new Date(cached.date).getTime();
+            const age = Date.now() - cachedTime;
+            if (Number.isFinite(age) && age >= 0 && age < 3 * 24 * 60 * 60 * 1000) {
+                if (cached.armory) return parseArmory(cached.armory);
+                if (cached.character) return cached.character as CharacterInfo;
             }
         }
-
-        shouldLoadFromApi = true;
-    } else if (res.status === 401) {
-        shouldLoadFromApi = true;
-    } else {
-        addToast({
-            title: "불러오기 오류",
-            description: "데이터베이스에서 캐릭터 정보를 불러오지 못했습니다.",
-            color: "danger"
-        });
+        const api = await fetch(`/api/lostark?value=${encodeURIComponent(trimmedNickname)}&code=5`);
+        if (!api.ok) throw new Error('캐릭터 정보를 불러오지 못했습니다.');
+        return parseArmory(await api.json());
+    } catch {
+        addToast({ title: '불러오기 오류', description: '캐릭터 정보를 불러오지 못했습니다.', color: 'danger' });
         return null;
     }
-
-    if (!shouldLoadFromApi) {
-        return null;
-    }
-
-    const userStr = sessionStorage.getItem("user");
-    const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
-    const decryptedApiKey = storedUser?.apiKey ? decrypt(storedUser.apiKey, secretKey) : null;
-
-    const lostarkRes = await fetch(`/api/lostark?value=${trimmedNickname}&code=5&key=${decryptedApiKey}`);
-    if (!lostarkRes.ok) {
-        addToast({
-            title: "불러오기 오류",
-            description: "입력한 캐릭터 정보를 불러오지 못했습니다.",
-            color: "danger"
-        });
-        return null;
-    }
-
-    const data = await lostarkRes.json();
-    const file: CharacterFile = {
-        profile: data.ArmoryProfile,
-        equipment: data.ArmoryEquipment,
-        gem: data.ArmoryGem?.Gems ?? null,
-        cards: data.ArmoryCard,
-        stats: data.ArmoryProfile?.Stats ?? null,
-        engraving: data.ArmoryEngraving ? data.ArmoryEngraving.ArkPassiveEffects : null,
-        arkpassive: data.ArkPassive,
-        skills: data.ArmorySkills,
-        collects: data.Collectibles,
-        avatars: data.ArmoryAvatars,
-        arkGrid: data.ArkGrid
-    };
-    const combatPower = toNumber(file.profile?.CombatPower);
-
-    return getCharacterInfoByFile(file, combatPower);
 }
-
 // 비교 화면에서 사용하는 캐릭터 타입으로 데이터를 변환한다.
 export function toExpeditionCharacter(info: CharacterInfo | null): ExpeditionCharacter | null {
     if (!info) return null;

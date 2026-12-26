@@ -1,26 +1,17 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LoadingComponent } from "../UtilsCompnents";
-import { AbilityComponent, InfomationComponent, NotFoundComponent, useCharacterForm } from "./ui/CharacterForm"
+import { InfomationComponent, NotFoundComponent, useCharacterForm } from "./ui/CharacterForm"
 import { ExpeditionComponent, HistoryComponent, RecentCharacterSearchMenu, SearchComponent } from "./ui/CharacterSearchSections"
-import { ProfileComponent } from "./ui/CharacterProfile"
 import { useSearchParams } from "next/navigation";
-import { Button, Divider, Input, Modal, ModalBody, ModalContent, ModalFooter, Tooltip } from "@heroui/react";
+import { Button, Divider, Input, Tooltip } from "@heroui/react";
 import { handleSearch, loadProfile, LoadProfileUI, UpdatePayload, UpdateUI, useClickUpdate } from "./lib/characterFeat";
 import { useMobileQuery } from "@/utiils/utils";
-import { SkillComponent } from "./ui/SkillForm";
-import { PointComponent } from "./ui/PointForm";
-import { AvatarComponent } from "./ui/AvatarForm";
-import { ExpeditionsComponent } from "./ui/ExpeditionForm";
 import LineAd from "../ad/LineAd";
-import BoxAd from "../ad/BoxAd";
 import Script from "next/script";
 import FixedLineAd from "../ad/FixedLineAd";
 import { ArkGridComponent } from "./ui/ArkGridForm";
-import { ExpeditionStatComponent } from "./ui/ExpeditionStatForm";
-import { ExpeditionCharacter } from "./characterlist/model/types";
-import { fetchCharacterList } from "./characterlist/lib/characterListFeat";
-import { CombatSimulatorComponent } from "./ui/CombatSimulatorForm";
+import { ProfileComponent } from "./ui/CharacterProfile";
 import { CharacterHistory, getRecentCharacterHistory } from "./lib/history";
 
 function RefreshIcon({ className }: { className?: string }) {
@@ -58,32 +49,10 @@ export default function CharacterClient() {
     const searchParams = useSearchParams();
     const nickname = searchParams.get('nickname');
     const isMobile = useMobileQuery();
-    const [selectedTab, setSelectedTab] = useState("ability");
-    const [expeditionStatRefreshKey, setExpeditionStatRefreshKey] = useState(0);
-    const [expeditionStatCharacters, setExpeditionStatCharacters] = useState<ExpeditionCharacter[]>([]);
-    const [isLoadingExpeditionStat, setLoadingExpeditionStat] = useState(false);
-    const [loadedExpeditionStatNickname, setLoadedExpeditionStatNickname] = useState<string | null>(null);
-    const [loadedExpeditionStatRefreshKey, setLoadedExpeditionStatRefreshKey] = useState(-1);
-    const [isSettingConfirmOpen, setSettingConfirmOpen] = useState(false);
+    const [selectedTab, setSelectedTab] = useState("arkgrid");
     const [tabIndicator, setTabIndicator] = useState({ left: 0, width: 0 });
-    const settingConfirmResolver = useRef<((useCachedCharacter: boolean) => void) | null>(null);
     const tabListRef = useRef<HTMLDivElement | null>(null);
     const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
-    //const onClickUpdate = useClickUpdate(nickname, characterForm.setDisable, characterForm.setLoadingUpdate, characterForm.file, characterForm.setFile, characterForm.setExpeditions, characterForm.setGems, characterForm.setCombat, characterForm.combat);
-
-    const confirmUseCachedCharacter = useCallback(() => {
-        return new Promise<boolean>((resolve) => {
-            settingConfirmResolver.current = resolve;
-            setSettingConfirmOpen(true);
-        });
-    }, []);
-
-    const answerSettingConfirm = useCallback((useCachedCharacter: boolean) => {
-        settingConfirmResolver.current?.(useCachedCharacter);
-        settingConfirmResolver.current = null;
-        setSettingConfirmOpen(false);
-    }, []);
-
     const syncTabIndicator = useCallback(() => {
         const activeTab = tabButtonRefs.current[selectedTab];
         if (!activeTab) {
@@ -115,56 +84,6 @@ export default function CharacterClient() {
         };
     }, [characterForm.characterInfo, characterForm.isLoading, selectedTab, syncTabIndicator]);
 
-    const settingConfirmModal = (
-        <Modal
-            aria-label="캐릭터 정보 확인"
-            isOpen={isSettingConfirmOpen}
-            isDismissable={false}
-            isKeyboardDismissDisabled
-            hideCloseButton
-            placement="center"
-            size="md"
-            classNames={{
-                backdrop: "bg-black/55 backdrop-blur-[2px]",
-                base: "overflow-hidden border border-default-200/80 bg-content1 shadow-2xl dark:border-white/10 dark:bg-[#171717]"
-            }}>
-            <ModalContent>
-                <div className="h-1 w-full bg-gradient-to-r from-primary-400 via-primary to-sky-400"/>
-                <ModalBody className="px-5 pb-4 pt-5 sm:px-6 sm:pt-6">
-                    <div className="flex items-start gap-3">
-                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xl font-black text-primary dark:bg-primary/20">
-                            !
-                        </span>
-                        <div className="min-w-0 pt-0.5">
-                            <p className="text-lg font-bold tracking-tight text-foreground">캐릭터 세팅을 확인해주세요</p>
-                            <p className="mt-1 text-sm leading-6 text-default-500">현재 조회된 정보가 평소 전투 세팅과 다를 수 있습니다.</p>
-                        </div>
-                    </div>
-                    <div className="mt-1 rounded-xl border border-default-200/80 bg-default-50 px-4 py-3.5 dark:border-white/10 dark:bg-white/[0.04]">
-                        <p className="text-sm font-semibold text-foreground">카던 세팅 또는 보석이 없습니다.</p>
-                        <p className="mt-1 text-sm text-default-500">데이터베이스에서 데이터를 불러올까요?</p>
-                    </div>
-                </ModalBody>
-                <ModalFooter className="gap-2 border-t border-default-100 px-5 pb-5 pt-4 dark:border-white/[0.08] sm:px-6">
-                    <Button
-                        className="h-11 flex-1 font-semibold"
-                        radius="lg"
-                        variant="bordered"
-                        onPress={() => answerSettingConfirm(false)}>
-                        아니요
-                    </Button>
-                    <Button
-                        className="h-11 flex-1 font-bold shadow-sm shadow-primary/20"
-                        radius="lg"
-                        color="primary"
-                        onPress={() => answerSettingConfirm(true)}>
-                        예
-                    </Button>
-                </ModalFooter>
-            </ModalContent>
-        </Modal>
-    );
-    
     useEffect(() => {
         if (nickname) {
             characterForm.setSearched(true);
@@ -197,7 +116,6 @@ export default function CharacterClient() {
         setTitles: characterForm.setTitles,
         setAttackPieces: characterForm.setAttackPieces,
         setSupporterPieces: characterForm.setSupporterPieces,
-        confirmUseCachedCharacter
     }
 
     useEffect(() => {
@@ -210,52 +128,6 @@ export default function CharacterClient() {
         }
     }, [characterForm.nickname]);
 
-    useEffect(() => {
-        setExpeditionStatCharacters([]);
-        setLoadingExpeditionStat(false);
-        setLoadedExpeditionStatNickname(null);
-        setLoadedExpeditionStatRefreshKey(-1);
-    }, [characterForm.nickname]);
-
-    useEffect(() => {
-        const targetNickname = characterForm.nickname;
-        if (!targetNickname || selectedTab !== 'expeditionstat') {
-            return;
-        }
-        if (
-            loadedExpeditionStatNickname === targetNickname &&
-            loadedExpeditionStatRefreshKey === expeditionStatRefreshKey
-        ) {
-            return;
-        }
-
-        let isMounted = true;
-
-        const loadExpeditionStatCharacters = async () => {
-            setLoadingExpeditionStat(true);
-            const characters = await fetchCharacterList(targetNickname);
-            if (!isMounted) {
-                return;
-            }
-
-            setExpeditionStatCharacters(characters);
-            setLoadedExpeditionStatNickname(targetNickname);
-            setLoadedExpeditionStatRefreshKey(expeditionStatRefreshKey);
-            setLoadingExpeditionStat(false);
-        };
-
-        loadExpeditionStatCharacters();
-
-        return () => {
-            isMounted = false;
-        };
-    }, [
-        characterForm.nickname,
-        expeditionStatRefreshKey,
-        loadedExpeditionStatNickname,
-        loadedExpeditionStatRefreshKey,
-        selectedTab
-    ]);
     const [inputSearch, setInputSearch] = useState('');
     const [recentSearches, setRecentSearches] = useState<CharacterHistory[]>([]);
     const [isRecentSearchOpen, setRecentSearchOpen] = useState(false);
@@ -335,8 +207,7 @@ export default function CharacterClient() {
                     heightStyle="min-h-[calc(100vh-65px)]"
                     message="전투정보실 데이터를 불러오고 있어요"
                     detail="프로필과 장비, 보석, 아크 패시브 정보를 분석하고 있습니다."/>
-                {settingConfirmModal}
-            </>
+                </>
         )
     }
 
@@ -358,56 +229,15 @@ export default function CharacterClient() {
     }
 
     const tabs = [
-        {
-            id: 'ability',
-            label: '능력치',
-            component: <AbilityComponent 
-                info={characterForm.characterInfo}
-                titles={characterForm.titles}
-                attackPieces={characterForm.attackPieces}
-                supportorPieces={characterForm.supporterPieces}/>
-        },
-        {
-            id: 'skill',
-            label: '스킬',
-            component: <SkillComponent info={characterForm.characterInfo}/>
-        },
-        {
-            id: 'arkgrid',
-            label: '아크그리드',
-            component: <ArkGridComponent info={characterForm.characterInfo}/>
-        },
-        {
-            id: 'story',
-            label: '수집형 포인트',
-            component: <PointComponent info={characterForm.characterInfo}/>
-        },
-        {
-            id: 'cody',
-            label: '아바타',
-            component: <AvatarComponent info={characterForm.characterInfo}/>
-        },
-        {
-            id: 'expedition',
-            label: '원정대',
-            component: <ExpeditionsComponent expeditions={characterForm.expeditions}/>
-        },
-        {
-            id: 'simulator',
-            label: '시뮬레이션',
-            component: <CombatSimulatorComponent info={characterForm.characterInfo}/>
-        },
-        {
-            id: 'expeditionstat',
-            label: '원정대 정보',
-            component: (
-                <ExpeditionStatComponent
-                    nickname={characterForm.nickname || null}
-                    expeditionCharacters={expeditionStatCharacters}
-                    isLoading={isLoadingExpeditionStat}/>
-            )
-        }
-    ]
+        { id: 'ability', label: '능력치' },
+        { id: 'skill', label: '스킬' },
+        { id: 'arkgrid', label: '아크그리드' },
+        { id: 'story', label: '수집형 포인트' },
+        { id: 'cody', label: '아바타' },
+        { id: 'expedition', label: '원정대' },
+        { id: 'simulator', label: '시뮬레이션' },
+        { id: 'expeditionstat', label: '원정대 정보' }
+    ];
     const selectedTabItem = tabs.find((tab) => tab.id === selectedTab) ?? tabs[0];
 
     const updateUI: UpdateUI = {
@@ -418,7 +248,6 @@ export default function CharacterClient() {
         setTitles: characterForm.setTitles,
         setAttackPieces: characterForm.setAttackPieces,
         setSupportorPieces: characterForm.setSupporterPieces,
-        confirmUseCachedCharacter
     }
     const updatePayload: UpdatePayload = {
         nickname: characterForm.nickname,
@@ -428,31 +257,11 @@ export default function CharacterClient() {
         supportorPieces: characterForm.supporterPieces
     }
     const onClickUpdate = useClickUpdate(updateUI, updatePayload);
-    const onPressUpdate = async () => {
-        const isSuccess = await onClickUpdate();
-        if (isSuccess) {
-            setExpeditionStatRefreshKey((prev) => prev + 1);
-        }
-    };
 
     return (
         <>
-            {settingConfirmModal}
             <div className="w-full">
                 <ProfileComponent info={characterForm.characterInfo} isBadge={characterForm.isBadge}/>
-                {!characterForm.isLoading ? isMobile ? (
-                    <div className="w-full flex justify-center px-4 overflow-hidden mt-4">
-                        <div className="w-full max-w-[970px] min-h-[60px] max-h-[80px]">
-                            <LineAd isLoaded={!characterForm.isLoading}/>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="w-full flex justify-center mt-4 overflow-hidden">
-                        <div className="w-full max-w-[1240px] flex justify-center rounded-2xl bg-[#eeeeee] dark:bg-[#222222] p-4 mx-4">
-                            <FixedLineAd isLoaded={!characterForm.isLoading}/>
-                        </div>
-                    </div>
-                ) : <></>}
                 <div className="min-h-[calc(100vh-65px)] p-5 w-full max-w-[1280px] mx-auto">
                     <div className="rounded-2xl border border-default-200 bg-white p-2 shadow-sm dark:border-white/10 dark:bg-[#171717] md960:flex md960:items-center md960:gap-3">
                     <div className="min-w-0 grow overflow-x-auto rounded-xl bg-gradient-to-r from-default-100 via-primary-50/80 to-default-100 scrollbar-hide dark:from-white/[0.05] dark:via-primary/10 dark:to-white/[0.05]">
@@ -519,29 +328,23 @@ export default function CharacterClient() {
                                 color="primary"
                                 isDisabled={characterForm.isDisable || characterForm.isLoadingUpdate}
                                 className="h-10 w-full min-w-28 font-bold md960:w-auto"
-                                onPress={onPressUpdate}>
+                                onPress={onClickUpdate}>
                                 <RefreshIcon className={`h-[18px] w-[18px] ${characterForm.isLoadingUpdate ? "animate-spin [animation-direction:reverse]" : ""}`}/>
                                 정보 갱신
                             </Button>
                         </Tooltip>
                     </div>
                     </div>
-                    <div className="pt-5">{selectedTabItem.component}</div>
-                    {!characterForm.isLoading && !characterForm.isNothing ? isMobile ? (
-                        <div className="w-full flex justify-center px-4">
-                            <div className="w-full max-w-[360px] min-h-[100px] mt-4">
-                                <BoxAd isLoaded={!characterForm.isLoading}/>
+                    <div className="pt-5">
+                        {selectedTabItem.id === 'arkgrid' ? (
+                            <ArkGridComponent info={characterForm.characterInfo}/>
+                        ) : (
+                            <div role="tabpanel" className="rounded-2xl border border-default-200 bg-content1 px-5 py-16 text-center shadow-sm dark:border-white/10 dark:bg-[#171717]">
+                                <p className="text-lg font-semibold text-foreground">{selectedTabItem.label} 재구성 중</p>
+                                <p className="mt-2 text-sm text-default-500">2부 업데이트에 맞춰 새 화면을 준비하고 있습니다.</p>
                             </div>
-                        </div>
-                    ) : (
-                        <div className="w-full flex justify-center px-4 overflow-hidden mt-8">
-                            <div className="w-full max-w-[1240px] flex justify-center rounded-2xl bg-[#eeeeee] dark:bg-[#222222] p-8">
-                                <div className="w-full max-w-[970px] min-h-[60px] max-h-[80px]">
-                                    <LineAd isLoaded={!characterForm.isLoading}/>
-                                </div>
-                            </div>
-                        </div>
-                    ) : <></>}
+                        )}
+                    </div>
                 </div>
                 <Script
                     async
