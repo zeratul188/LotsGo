@@ -558,6 +558,8 @@ export function getBackgroundColorByStat(type: string): string {
             return 'bg-yellow-500';
         case '인내':
             return 'bg-green-500';
+        case '기량':
+            return 'bg-green-500';
     }
     return 'bg-black';
 }
@@ -576,6 +578,8 @@ export function getTextColorByStat(type: string): string {
         case '숙련':
             return 'text-yellow-500';
         case '인내':
+            return 'text-green-500';
+        case '기량':
             return 'text-green-500';
     }
     return 'bg-black';

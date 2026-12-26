@@ -166,7 +166,8 @@ export type Engraving = {
     description: string,
     grade: string,
     level: number,
-    stoneLevel : number
+    stoneLevel : number,
+    enhanceLevel?: number
 }
 
 // 아크패시브

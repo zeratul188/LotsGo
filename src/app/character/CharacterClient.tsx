@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LoadingComponent } from "../UtilsCompnents";
-import { GemComponent, InfomationComponent, NotFoundComponent, useCharacterForm } from "./ui/CharacterForm"
+import { ArkGridSimple, EngravingComponent, GemComponent, InfomationComponent, NotFoundComponent, StatComponent, useCharacterForm } from "./ui/CharacterForm"
 import { ExpeditionComponent, HistoryComponent, RecentCharacterSearchMenu, SearchComponent } from "./ui/CharacterSearchSections"
 import { useSearchParams } from "next/navigation";
 import { Button, Divider, Input, Tooltip } from "@heroui/react";
@@ -339,6 +339,11 @@ export default function CharacterClient() {
                             <>
                                 <AbilityEquipmentForm info={characterForm.characterInfo}/>
                                 <GemComponent info={characterForm.characterInfo}/>
+                                <div className="mt-5 grid grid-cols-1 items-stretch gap-5 lg:grid-cols-3">
+                                    <StatComponent info={characterForm.characterInfo} inAbilityGrid/>
+                                    <EngravingComponent info={characterForm.characterInfo} inAbilityGrid/>
+                                    <ArkGridSimple info={characterForm.characterInfo} inAbilityGrid/>
+                                </div>
                             </>
                         ) : selectedTabItem.id === 'arkgrid' ? (
                             <ArkGridComponent info={characterForm.characterInfo}/>

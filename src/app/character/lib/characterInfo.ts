@@ -488,12 +488,14 @@ function getEngraving(datas: any[] | null): Engraving[] {
     const engravings: Engraving[] = [];
     if (datas) {
         for (const data of datas) {
+            const enhanceLevel = Number(data?.EnhanceLevel);
             const newEngraving: Engraving = {
                 name: data.Name,
                 description: getParsedText(data.Description),
                 grade: data.Grade,
                 level: Number(data.Level),
-                stoneLevel: Number(data.AbilityStoneLevel ? data.AbilityStoneLevel : 0)
+                stoneLevel: Number(data.AbilityStoneLevel ? data.AbilityStoneLevel : 0),
+                enhanceLevel: Number.isInteger(enhanceLevel) && enhanceLevel >= 0 && enhanceLevel <= 7 ? enhanceLevel : 0
             }
             engravings.push(newEngraving);
         }
