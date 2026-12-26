@@ -1,6 +1,7 @@
 import { CharacterFile, getCharacterType, getListByArmorType, getParsedText, getStoneEffectInTooltip } from "./characterFeat";
 import { Accessory, ArkGridGem, ArkGridInfo, ArkGridOption, ArkpassiveInfo, ArkpassiveItem, ArkpassivePoint, Arm, Avatar, AvatarDye, CardData, CardDetailSet, CardInfo, CardSet, CharacterInfo, Collect, CollectEquipment, CollectionInfo, CollectItem, Core, CoreEffect, Engraving, EquipInfo, Equipment, Gem, GemInfo, Hobby, Orb, Profile, Rune, Skill, SkillInfo, Stat, Stone, Tripod } from "../model/types";
 import characterJsonData from "@/data/characters/data.json";
+import { getAbilityItems } from "./abilityEquipmentFeat";
 
 export function toNumber(value: unknown): number {
   if (value === null || value === undefined) return 0;
@@ -66,6 +67,7 @@ function getProfile(file: CharacterFile, maxCombatPower: number): Profile {
 function getEquipment(file: CharacterFile): EquipInfo {
     return {
         equipments: getEquipmentData(file.equipment),
+        abilityItems: getAbilityItems(file.equipment),
         accessories: getAccessories(file.equipment),
         arm: getArmData(file.equipment),
         stone: getStoneData(file.equipment),

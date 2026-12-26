@@ -12,6 +12,7 @@ import Script from "next/script";
 import FixedLineAd from "../ad/FixedLineAd";
 import { ArkGridComponent } from "./ui/ArkGridForm";
 import { ProfileComponent } from "./ui/CharacterProfile";
+import AbilityEquipmentForm from "./ui/AbilityEquipmentForm";
 import { CharacterHistory, getRecentCharacterHistory } from "./lib/history";
 
 function RefreshIcon({ className }: { className?: string }) {
@@ -49,7 +50,7 @@ export default function CharacterClient() {
     const searchParams = useSearchParams();
     const nickname = searchParams.get('nickname');
     const isMobile = useMobileQuery();
-    const [selectedTab, setSelectedTab] = useState("arkgrid");
+    const [selectedTab, setSelectedTab] = useState("ability");
     const [tabIndicator, setTabIndicator] = useState({ left: 0, width: 0 });
     const tabListRef = useRef<HTMLDivElement | null>(null);
     const tabButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -234,9 +235,7 @@ export default function CharacterClient() {
         { id: 'arkgrid', label: '아크그리드' },
         { id: 'story', label: '수집형 포인트' },
         { id: 'cody', label: '아바타' },
-        { id: 'expedition', label: '원정대' },
-        { id: 'simulator', label: '시뮬레이션' },
-        { id: 'expeditionstat', label: '원정대 정보' }
+        { id: 'expedition', label: '원정대' }
     ];
     const selectedTabItem = tabs.find((tab) => tab.id === selectedTab) ?? tabs[0];
 
@@ -336,7 +335,9 @@ export default function CharacterClient() {
                     </div>
                     </div>
                     <div className="pt-5">
-                        {selectedTabItem.id === 'arkgrid' ? (
+                        {selectedTabItem.id === 'ability' ? (
+                            <AbilityEquipmentForm info={characterForm.characterInfo}/>
+                        ) : selectedTabItem.id === 'arkgrid' ? (
                             <ArkGridComponent info={characterForm.characterInfo}/>
                         ) : (
                             <div role="tabpanel" className="rounded-2xl border border-default-200 bg-content1 px-5 py-16 text-center shadow-sm dark:border-white/10 dark:bg-[#171717]">

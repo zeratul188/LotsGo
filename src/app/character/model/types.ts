@@ -17,11 +17,28 @@ export type CharacterInfo = {
 // 장비 영역
 export type EquipInfo = {
     equipments: Equipment[],
+    abilityItems?: AbilityItem[],
     accessories: Accessory[],
     arm: Arm | null,
     stone: Stone | null,
     orb: Orb | null
 }
+
+export type AbilityItem = {
+    slot: string,
+    icon: string,
+    name: string,
+    grade: string,
+    itemLevel: number | null,
+    honingLevel: number | null,
+    refinementEffects: string[],
+    magicEffects: string[],
+    magicInfusionStage?: string,
+    refinementEffectColors?: (AbilityEffectColor | null)[],
+    magicEffectColors?: (AbilityEffectColor | null)[]
+}
+
+export type AbilityEffectColor = 'white' | 'green' | 'blue' | 'purple' | 'orange';
 
 // 캐릭터 Profile 정보
 export type Profile = {
