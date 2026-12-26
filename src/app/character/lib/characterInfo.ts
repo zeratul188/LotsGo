@@ -24,16 +24,19 @@ export function getCharacterInfoByFile(
     file: CharacterFile, 
     maxCombatPower: number
 ): CharacterInfo {
+    const gems = Array.isArray(file.gem) && file.gem.length > 0
+        ? getGems(file.gem)
+        : getSkillGems(file.skills);
     const info: CharacterInfo = {
         nickname: file.profile.CharacterName,
         profile: getProfile(file, maxCombatPower),
         equipment: getEquipment(file),
-        gems: getGems(file.gem),
+        gems,
         card: getCards(file.cards),
         stats: getStats(file.stats),
         engravings: getEngraving(file.engraving),
         arkpassive: getArkpassiveInfo(file.arkpassive),
-        skill: getSkillInfo(file, getGems(file.gem)),
+        skill: getSkillInfo(file, gems),
         arkgrid: getArkGrid(file.arkGrid),
         collection: getCollections(file),
         avatars: getAvatars(file.avatars)
@@ -334,6 +337,57 @@ function getGems(datas: any): Gem[] {
     return gems;
 }
 
+function getSkillGems(skills: unknown): Gem[] {
+    if (!Array.isArray(skills)) return [];
+    const gems: Gem[] = [];
+    for (const skill of skills) {
+        if (!skill || typeof skill !== 'object' || typeof skill.Name !== 'string') continue;
+        for (const [key, slotType] of [['DamageGem', 'damage'], ['HasteGem', 'haste']] as const) {
+            const data = skill[key];
+            if (!data || typeof data !== 'object') continue;
+            const levelMatch = typeof data.Level === 'string' ? data.Level.match(/Lv\.?\s*(\d+)/i) : null;
+            const level = levelMatch ? Number(levelMatch[1]) : Number(data.Level);
+            let tooltip: Record<string, any> = {};
+            try {
+                const parsed = typeof data.Tooltip === 'string' ? JSON.parse(data.Tooltip) : data.Tooltip;
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) tooltip = parsed;
+            } catch {
+                // A gem with a malformed tooltip can still be displayed and linked to its skill.
+            }
+            let activeEffect = '';
+            let attack = 0;
+            for (const section of Object.values(tooltip)) {
+                const value = section?.value;
+                if (!value || typeof value !== 'object') continue;
+                const heading = typeof value.Element_000 === 'string' ? getParsedText(value.Element_000) : '';
+                if (heading.includes(slotType === 'damage' ? '피해 슬롯 효과' : '가속 슬롯 효과')) {
+                    const raw = typeof value.Element_001 === 'string' ? value.Element_001 : '';
+                    activeEffect = raw.split(/<br\s*\/?>/i)
+                        .filter((line: string) => !/<font\b[^>]*color\s*=\s*['"]?#?787878/i.test(line))
+                        .map((line: string) => getParsedText(line).trim())
+                        .filter(Boolean).join(', ');
+                }
+                if (heading.includes('슬롯 공용 효과')) {
+                    const common = typeof value.Element_001 === 'string' ? getParsedText(value.Element_001) : '';
+                    const match = common.match(/기본 공격력\s*([\d.]+)\s*%/);
+                    if (match) attack = Number(match[1]);
+                }
+            }
+            gems.push({
+                slot: gems.length,
+                slotType,
+                name: typeof data.Name === 'string' ? getParsedText(data.Name) : '',
+                icon: typeof data.Icon === 'string' ? data.Icon : '',
+                level: Number.isFinite(level) ? level : 0,
+                grade: typeof data.Grade === 'string' ? data.Grade : '',
+                skillStr: `${skill.Name} ${activeEffect || (slotType === 'damage' ? '피해' : '재사용 대기시간')}`,
+                attack
+            });
+        }
+    }
+    return gems.sort((a, b) => b.level - a.level);
+}
+
 // 스킬 또는 기본 공격력 가져오기
 function findGemInfoInTooltip(parsed: any): GemInfo | null {
     for (const key in parsed) {
@@ -542,9 +596,9 @@ export function getSkillInfo( file: CharacterFile, gems: Gem[]): SkillInfo {
                 let timeGem: Gem | null = null;
                 for (const gem of gems) {
                     if (gem.skillStr.includes(item.Name)) {
-                        if (gem.skillStr.includes('피해') || gem.skillStr.includes('지원')) {
+                        if (gem.slotType === 'damage' || (!gem.slotType && (gem.skillStr.includes('피해') || gem.skillStr.includes('지원')))) {
                             attackGem = gem;
-                        } else if (gem.skillStr.includes('재사용 대기시간')) {
+                        } else if (gem.slotType === 'haste' || (!gem.slotType && gem.skillStr.includes('재사용 대기시간'))) {
                             timeGem = gem;
                         }
                     }

@@ -119,6 +119,7 @@ export type Orb = {
 // 보석 정보
 export type Gem = {
     slot: number,
+    slotType?: 'damage' | 'haste',
     name: string,
     icon: string,
     level: number,

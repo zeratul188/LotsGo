@@ -24,8 +24,6 @@ import {
     getColorByQuality, 
     getColorByType, 
     getColorProgressArkpassive, 
-    getCountAtkGems, 
-    getCountDekGems, 
     getEngravingSrcByName, 
     getGemSimpleTailName, 
     getParsedText, 
@@ -873,7 +871,7 @@ export function EquipmentComponent({ info }: { info: CharacterInfo }) {
 }
 
 // 보석 컴포넌트
-function GemComponent({ info }: { info: CharacterInfo }) {
+export function GemComponent({ info }: { info: CharacterInfo }) {
     const [attack, setAttack] = useState(0);
     const gems = info.gems;
 
@@ -883,17 +881,24 @@ function GemComponent({ info }: { info: CharacterInfo }) {
         setAttack(sum);
     }, [info]);
 
-    const attackLength = gems.filter(item => item.skillStr.includes('피해') || item.skillStr.includes('지원 효과')).length;
-    const cooldownLength = gems.filter(item => item.skillStr.includes('재사용 대기시간')).length;
+    const gemGroup = (item: (typeof gems)[number]): 'damage' | 'haste' | null => {
+        const slotType = item.slotType;
+        if (slotType) return slotType;
+        if (item.skillStr.includes('피해') || item.skillStr.includes('지원 효과')) return 'damage';
+        if (item.skillStr.includes('재사용 대기시간')) return 'haste';
+        return null;
+    };
     const attackGems = gems
-        .filter(item => item.skillStr.includes('피해') || item.skillStr.includes('지원 효과'))
+        .filter(item => gemGroup(item) === 'damage')
         .sort((a, b) => b.level - a.level);
     const cooldownGems = gems
-        .filter(item => item.skillStr.includes('재사용 대기시간'))
+        .filter(item => gemGroup(item) === 'haste')
         .sort((a, b) => b.level - a.level);
-    const attackGroupLabel = attackLength >= 3 ? '피해 및 지원 효과' : attackLength === 2 ? '피해·지원' : '피해';
-    const cooldownGroupLabel = cooldownLength >= 3 ? '쿨타임 감소' : cooldownLength === 2 ? '쿨타임' : '쿨';
-    const emptySlotCount = Math.max(0, 11 - gems.length);
+    const attackLength = attackGems.length;
+    const cooldownLength = cooldownGems.length;
+    const attackGroupLabel = '피해 슬롯';
+    const cooldownGroupLabel = '가속 슬롯';
+    const emptySlotCount = Math.max(0, 11 - attackLength - cooldownLength);
     const averageGemLevel = gems.length > 0
         ? gems.reduce((sum, gem) => sum + gem.level, 0) / gems.length
         : null;
@@ -939,7 +944,7 @@ function GemComponent({ info }: { info: CharacterInfo }) {
             <CardHeader className="flex flex-col items-stretch gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
                 <div className="min-w-0 grow">
                     <p className="text-lg font-semibold">보석</p>
-                    <p className="mt-0.5 text-[11px] text-default-500">피해 및 지원 효과와 쿨타임 감소 보석의 장착 현황</p>
+                    <p className="mt-0.5 text-[11px] text-default-500">피해 슬롯과 가속 슬롯의 보석 장착 현황</p>
                 </div>
                 <div className="grid grid-cols-3 divide-x divide-default-200/80 border-t border-default-200/80 pt-2 dark:divide-white/10 dark:border-white/10 sm:w-auto sm:border-l sm:border-t-0 sm:pl-2 sm:pt-0">
                     <div className="min-w-[76px] px-2.5 text-center">
@@ -948,7 +953,7 @@ function GemComponent({ info }: { info: CharacterInfo }) {
                     </div>
                     <div className="min-w-[76px] px-2.5 text-center">
                         <p className="text-[10px] text-default-500">보석 구성</p>
-                        <p className="mt-0.5 text-sm font-bold"><span className="text-danger-600 dark:text-danger-400">{getCountAtkGems(gems)}겁</span> <span className="text-success-600 dark:text-success-400">{getCountDekGems(gems)}작</span></p>
+                        <p className="mt-0.5 text-sm font-bold"><span className="text-danger-600 dark:text-danger-400">피해 {attackLength}</span> <span className="text-success-600 dark:text-success-400">가속 {cooldownLength}</span></p>
                     </div>
                     <Tooltip showArrow content="기본 공격력">
                         <div className="min-w-[76px] px-2.5 text-center">
@@ -968,13 +973,13 @@ function GemComponent({ info }: { info: CharacterInfo }) {
                         {attackLength > 0 ? (
                             <div
                                 className="min-w-0 rounded-lg border border-danger/20 bg-danger/[0.025] p-2.5 dark:border-danger/25 dark:bg-danger/[0.045]"
-                                title="피해 및 지원 효과"
+                                title="피해 슬롯"
                                 style={{ gridColumn: `span ${attackLength} / span ${attackLength}` }}>
                                 <div className="mb-2 flex items-center gap-1.5">
                                     <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-danger/10 text-danger" aria-hidden="true">
                                         <AttackIcon size={14} color="currentColor"/>
                                     </span>
-                                    <p className={clsx("min-w-0 truncate text-xs font-semibold", attackLength === 1 && "sr-only")}>{attackGroupLabel}</p>
+                                    <p className="min-w-0 truncate text-xs font-semibold">{attackGroupLabel}</p>
                                     <span className="ml-auto shrink-0 rounded-full bg-danger/10 px-2 py-0.5 text-[10px] font-semibold text-danger">{attackLength}개</span>
                                 </div>
                                 <div
@@ -988,7 +993,7 @@ function GemComponent({ info }: { info: CharacterInfo }) {
                         {cooldownLength > 0 ? (
                             <div
                                 className="min-w-0 rounded-lg border border-success/20 bg-success/[0.025] p-2.5 dark:border-success/25 dark:bg-success/[0.045]"
-                                title="쿨타임 감소"
+                                title="가속 슬롯"
                                 style={{ gridColumn: `span ${cooldownLength} / span ${cooldownLength}` }}>
                                 <div className="mb-2 flex items-center gap-1.5">
                                     <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-success/10 text-success" aria-hidden="true">
@@ -998,7 +1003,7 @@ function GemComponent({ info }: { info: CharacterInfo }) {
                                             <path d="M12 7v5l-3 2"/>
                                         </svg>
                                     </span>
-                                    <p className={clsx("min-w-0 truncate text-xs font-semibold", cooldownLength === 1 && "sr-only")}>{cooldownGroupLabel}</p>
+                                    <p className="min-w-0 truncate text-xs font-semibold">{cooldownGroupLabel}</p>
                                     <span className="ml-auto shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">{cooldownLength}개</span>
                                 </div>
                                 <div

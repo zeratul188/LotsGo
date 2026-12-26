@@ -1,7 +1,7 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LoadingComponent } from "../UtilsCompnents";
-import { InfomationComponent, NotFoundComponent, useCharacterForm } from "./ui/CharacterForm"
+import { GemComponent, InfomationComponent, NotFoundComponent, useCharacterForm } from "./ui/CharacterForm"
 import { ExpeditionComponent, HistoryComponent, RecentCharacterSearchMenu, SearchComponent } from "./ui/CharacterSearchSections"
 import { useSearchParams } from "next/navigation";
 import { Button, Divider, Input, Tooltip } from "@heroui/react";
@@ -336,7 +336,10 @@ export default function CharacterClient() {
                     </div>
                     <div className="pt-5">
                         {selectedTabItem.id === 'ability' ? (
-                            <AbilityEquipmentForm info={characterForm.characterInfo}/>
+                            <>
+                                <AbilityEquipmentForm info={characterForm.characterInfo}/>
+                                <GemComponent info={characterForm.characterInfo}/>
+                            </>
                         ) : selectedTabItem.id === 'arkgrid' ? (
                             <ArkGridComponent info={characterForm.characterInfo}/>
                         ) : (

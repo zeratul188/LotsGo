@@ -390,8 +390,8 @@ export function getGemByIndex(gems: Gem[], index: number): Gem | null {
 // 보석 이름 간략히 조절
 export function getGemSimpleTailName(gem: Gem | null): string {
     if (gem) {
-        const name = gem.name;
-        const tail = name.split('레벨 ')[1].replaceAll('의 보석', '').replaceAll(' (귀속)', '');
+        const name = typeof gem.name === 'string' ? gem.name : '';
+        const tail = (name.split('레벨 ')[1] ?? name).replaceAll('의 보석', '').replaceAll(' (귀속)', '');
         return tail;
     }
     return '';
