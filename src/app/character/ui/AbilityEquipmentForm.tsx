@@ -1,5 +1,5 @@
 'use client'
-import { Card, CardBody, CardHeader } from '@heroui/react';
+import { Card, CardBody, CardHeader, Popover, PopoverContent, PopoverTrigger } from '@heroui/react';
 import clsx from 'clsx';
 import { getBackgroundByGrade, getColorTextByGrade } from '@/utiils/utils';
 import type { AbilityEffectColor, AbilityItem, CharacterInfo } from '../model/types';
@@ -13,6 +13,13 @@ const effectColorClass: Record<AbilityEffectColor, string> = {
     purple: 'text-purple-700 dark:text-purple-300',
     orange: 'text-orange-700 dark:text-orange-300'
 };
+const effectDotClass: Record<AbilityEffectColor, string> = {
+    white: 'bg-gray-500 dark:bg-white',
+    green: 'bg-green-500',
+    blue: 'bg-blue-500',
+    purple: 'bg-purple-500',
+    orange: 'bg-orange-500'
+};
 
 function EffectLines({ effects, colors }: { effects: string[], colors?: (AbilityEffectColor | null)[] }) {
     return <div className="min-w-0 space-y-1 text-[11px] leading-4 text-default-600 dark:text-white">
@@ -24,23 +31,36 @@ function EffectLines({ effects, colors }: { effects: string[], colors?: (Ability
     </div>;
 }
 
-function MagicEffectLines({ item }: { item: AbilityItem }) {
-    const effects = Array.isArray(item.magicEffects) ? item.magicEffects : [];
-    return <div className="min-w-0">
-        {item.magicInfusionStage && effects.length > 0 ? <p className="mb-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300">{item.magicInfusionStage}</p> : null}
-        <EffectLines effects={effects} colors={item.magicEffectColors}/>
-    </div>;
+function RefinementDots({ slot, effects, colors }: { slot: string; effects: string[], colors?: (AbilityEffectColor | null)[] }) {
+    if (effects.length === 0) return null;
+    return <Popover placement="bottom" showArrow>
+        <PopoverTrigger>
+            <button type="button" aria-label={`${slot} 연마 효과 보기`} className="flex h-fit min-h-12 w-4 cursor-pointer flex-col items-center justify-center gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14">
+                {effects.slice(0, 5).map((effect, index) => <span key={`${effect}-${index}`} aria-hidden="true" className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', colors?.[index] ? effectDotClass[colors[index]!] : 'bg-default-400 dark:bg-default-500')}/>)}
+            </button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[260px] max-w-[calc(100vw-32px)] border border-default-200 bg-white p-3 shadow-lg dark:border-white/10 dark:bg-[#222222]">
+            <div className="w-full text-left">
+                <p className="mb-2 text-xs font-semibold text-foreground">{slot} 연마 효과</p>
+                <EffectLines effects={effects} colors={colors}/>
+            </div>
+        </PopoverContent>
+    </Popover>;
 }
 
 function AbilitySlot({ slot, item, accessory }: { slot: string; item?: AbilityItem; accessory: boolean }) {
-    if (!item) return <div className="flex min-h-[96px] items-center gap-3 rounded-xl border border-dashed border-default-200 bg-default-50/50 p-3 dark:border-white/10 dark:bg-white/[0.02]">
+    if (!item) return <div className="flex items-center gap-3 rounded-xl border border-dashed border-default-200 bg-default-50/50 p-3 dark:border-white/10 dark:bg-white/[0.02]">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-default-200 bg-default-100 text-default-400 dark:border-white/10 dark:bg-white/[0.05]">—</div>
         <div><p className="text-xs font-semibold text-default-500">{slot}</p><p className="mt-1 text-xs text-default-400">장착 정보 없음</p></div>
     </div>;
 
     const refinement = Array.isArray(item.refinementEffects) ? item.refinementEffects : [];
     const refinementColors = item.refinementEffectColors;
-    return <div className="grid min-h-[96px] min-w-0 content-start grid-cols-[48px_minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 rounded-xl border border-default-200 bg-default-50/50 p-2.5 dark:border-white/10 dark:bg-white/[0.025] sm:grid-cols-[56px_minmax(0,1fr)] sm:gap-3 sm:p-3">
+    const magic = Array.isArray(item.magicEffects) ? item.magicEffects : [];
+    const infusionStage = accessory ? item.magicInfusionStage?.match(/(\d+)\s*단계/)?.[1] : null;
+    return <div className={clsx('grid min-w-0 content-start items-start gap-2 rounded-xl border border-default-200 bg-default-50/50 p-2.5 dark:border-white/10 dark:bg-white/[0.025] sm:gap-3 sm:p-3', accessory
+        ? 'grid-cols-[48px_minmax(0,1fr)_16px_minmax(0,1.1fr)] sm:grid-cols-[56px_minmax(0,1fr)_16px_minmax(0,1.1fr)]'
+        : 'grid-cols-[48px_minmax(0,1fr)_16px] sm:grid-cols-[56px_minmax(0,1fr)_16px]')}>
         <div className={clsx('flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg sm:h-14 sm:w-14', getBackgroundByGrade(item.grade))}>
             {item.icon ? <img src={item.icon} alt="" className="h-full w-full object-contain"/> : <span className="text-default-400">—</span>}
         </div>
@@ -50,15 +70,11 @@ function AbilitySlot({ slot, item, accessory }: { slot: string; item?: AbilityIt
             <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
                 {item.itemLevel !== null && <span className="font-semibold text-default-700 dark:text-white">Lv.{item.itemLevel.toLocaleString()}</span>}
                 {item.honingLevel !== null && <span className="font-bold text-amber-700 dark:text-amber-300">+{item.honingLevel}</span>}
+                {infusionStage && <span aria-label={`위상 ${infusionStage}단계`} className="font-bold text-orange-700 dark:text-orange-400">{infusionStage}</span>}
             </div>
         </div>
-        <div className="min-w-0 border-l border-default-200 pl-2 dark:border-white/10 sm:col-span-2 sm:border-l-0 sm:border-t sm:pl-0 sm:pt-2">
-            {accessory ? <div className="grid min-w-0 grid-cols-1 gap-1 sm:grid-cols-2 sm:gap-2">
-                <div className="space-y-2 sm:hidden"><EffectLines effects={refinement} colors={refinementColors}/><MagicEffectLines item={item}/></div>
-                <div className="hidden sm:block"><EffectLines effects={refinement} colors={refinementColors}/></div>
-                <div className="hidden min-w-0 sm:block"><MagicEffectLines item={item}/></div>
-            </div> : <EffectLines effects={refinement} colors={refinementColors}/>}
-        </div>
+        <RefinementDots slot={slot} effects={refinement} colors={refinementColors}/>
+        {accessory && <EffectLines effects={magic} colors={item.magicEffectColors}/>}
     </div>;
 }
 
@@ -68,13 +84,13 @@ export default function AbilityEquipmentForm({ info }: { info: CharacterInfo }) 
     return <div className="grid min-w-0 gap-4 lg:grid-cols-[2fr_3fr]">
         <Card className="min-w-0 border border-default-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#171717]">
             <CardHeader className="border-b border-default-200 px-4 py-3 text-lg font-bold dark:border-white/10">장비</CardHeader>
-            <CardBody className="grid min-w-0 grid-cols-1 gap-2 p-3 sm:grid-cols-2 sm:p-4">
+            <CardBody className="grid min-w-0 grid-cols-1 items-start gap-2 p-3 sm:grid-cols-2 sm:p-4">
                 {equipmentSlots.map(slot => <AbilitySlot key={slot} slot={slot} item={findSlot(slot)} accessory={false}/>)}
             </CardBody>
         </Card>
         <Card className="min-w-0 border border-default-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#171717]">
             <CardHeader className="border-b border-default-200 px-4 py-3 text-lg font-bold dark:border-white/10">장신구</CardHeader>
-            <CardBody className="grid min-w-0 grid-cols-1 gap-2 p-3 sm:grid-cols-2 sm:p-4">
+            <CardBody className="grid min-w-0 grid-cols-1 items-start gap-2 p-3 sm:grid-cols-2 sm:p-4">
                 {accessorySlots.map(slot => <AbilitySlot key={slot} slot={slot} item={findSlot(slot)} accessory/>)}
             </CardBody>
         </Card>
