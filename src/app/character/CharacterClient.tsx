@@ -13,6 +13,7 @@ import FixedLineAd from "../ad/FixedLineAd";
 import { ArkGridComponent } from "./ui/ArkGridForm";
 import { ProfileComponent } from "./ui/CharacterProfile";
 import AbilityEquipmentForm from "./ui/AbilityEquipmentForm";
+import ArkPassiveSummary from "./ui/ArkPassiveSummary";
 import { CharacterHistory, getRecentCharacterHistory } from "./lib/history";
 
 function RefreshIcon({ className }: { className?: string }) {
@@ -344,6 +345,7 @@ export default function CharacterClient() {
                                     <EngravingComponent info={characterForm.characterInfo} inAbilityGrid/>
                                     <ArkGridSimple info={characterForm.characterInfo} inAbilityGrid/>
                                 </div>
+                                <ArkPassiveSummary info={characterForm.characterInfo}/>
                             </>
                         ) : selectedTabItem.id === 'arkgrid' ? (
                             <ArkGridComponent info={characterForm.characterInfo}/>

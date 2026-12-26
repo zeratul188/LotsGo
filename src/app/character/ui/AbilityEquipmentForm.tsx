@@ -70,7 +70,7 @@ function AbilitySlot({ slot, item, accessory }: { slot: string; item?: AbilityIt
             <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
                 {item.itemLevel !== null && <span className="font-semibold text-default-700 dark:text-white">Lv.{item.itemLevel.toLocaleString()}</span>}
                 {item.honingLevel !== null && <span className="font-bold text-amber-700 dark:text-amber-300">+{item.honingLevel}</span>}
-                {infusionStage && <span aria-label={`위상 ${infusionStage}단계`} className="font-bold text-orange-700 dark:text-orange-400">{infusionStage}</span>}
+                {infusionStage && <span aria-label={`위상 ${infusionStage}단계`} className="font-bold text-orange-700 dark:text-orange-400">위상 {infusionStage}</span>}
             </div>
         </div>
         <RefinementDots slot={slot} effects={refinement} colors={refinementColors}/>

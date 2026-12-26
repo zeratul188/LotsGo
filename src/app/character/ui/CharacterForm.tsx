@@ -1297,7 +1297,7 @@ export function EngravingComponent({ info, inAbilityGrid = false }: { info: Char
                             <div role="row" className="grid min-h-11 cursor-help grid-cols-[minmax(0,1fr)_54px_72px] items-center gap-2 px-1 py-2 transition-colors hover:bg-default-50 dark:hover:bg-white/[0.04]">
                                 <span role="cell" className="flex min-w-0 items-center gap-2">
                                     <img src={getEngravingSrcByName(engraving.name)} alt="" className="h-6 w-6 shrink-0 rounded-md"/>
-                                    <span className={clsx("min-w-0 truncate text-xs font-semibold", getColorTextByGrade(engraving.grade))}>{engraving.name}</span>
+                                    <span className={clsx("min-w-0 truncate text-sm font-semibold", getColorTextByGrade(engraving.grade))}>{engraving.name}</span>
                                 </span>
                                 <span role="cell" className="text-center">
                                     <Chip size="sm" radius="sm" variant="flat" color={engraving.enhanceLevel === 7 ? 'warning' : (engraving.enhanceLevel ?? 0) > 0 ? 'primary' : 'default'}>Lv.{engraving.enhanceLevel ?? 0}</Chip>

@@ -175,7 +175,19 @@ export type ArkpassiveInfo = {
     points: ArkpassivePoint[],
     evolution: ArkpassiveItem[],
     enlightenment: ArkpassiveItem[],
-    jump: ArkpassiveItem[]
+    jump: ArkpassiveItem[],
+    styles?: ArkpassiveStyle[],
+    combatStats?: ArkpassiveCombatStat[]
+}
+export type ArkpassiveStyle = {
+    name: string,
+    icon: string,
+    isLearned: boolean
+}
+export type ArkpassiveCombatStat = {
+    type: string,
+    icon: string,
+    point: number
 }
 export type ArkpassivePoint = {
     type: string,

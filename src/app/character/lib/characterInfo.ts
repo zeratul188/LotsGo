@@ -509,7 +509,30 @@ function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
     const evolution: ArkpassiveItem[] = [];
     const enlightenment: ArkpassiveItem[] = [];
     const jump: ArkpassiveItem[] = [];
+    const styles: NonNullable<ArkpassiveInfo['styles']> = [];
+    const combatStats: NonNullable<ArkpassiveInfo['combatStats']> = [];
     if (data) {
+        if (Array.isArray(data.Styles)) {
+            for (const style of data.Styles) {
+                if (!style || typeof style !== 'object') continue;
+                styles.push({
+                    name: typeof style.Name === 'string' ? style.Name : '',
+                    icon: typeof style.Icon === 'string' ? style.Icon : '',
+                    isLearned: style.IsLearned === true
+                });
+            }
+        }
+        if (Array.isArray(data.Stats)) {
+            for (const stat of data.Stats) {
+                if (!stat || typeof stat !== 'object') continue;
+                const point = Number(stat.Point);
+                combatStats.push({
+                    type: typeof stat.Name === 'string' ? stat.Name : '',
+                    icon: typeof stat.Icon === 'string' ? stat.Icon : '',
+                    point: Number.isFinite(point) ? point : 0
+                });
+            }
+        }
         const dataPoints = Array.isArray(data.Points) ? data.Points : [];
         for (const point of dataPoints) {
             const newPoint: ArkpassivePoint = {
@@ -548,7 +571,7 @@ function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
             }
         }
     }
-    return { points, evolution, enlightenment, jump };
+    return { points, evolution, enlightenment, jump, styles, combatStats };
 }
 
 // 아크패시브 별 최대값 가져오기
