@@ -341,7 +341,7 @@ export const removeCacheCalendarData = onSchedule({
     });
 
     await redis.connect();
-    const deletedKeys = await redis.del('calendar', 'events', 'notices:v2');
+    const deletedKeys = await redis.del('events', 'notices:v2');
     await redis.quit();
 
     functions.logger.info('Scheduled cache reset complete', {
