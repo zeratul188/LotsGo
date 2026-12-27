@@ -1,5 +1,5 @@
 import { CharacterFile, getCharacterType, getListByArmorType, getParsedText, getStoneEffectInTooltip } from "./characterFeat";
-import { Accessory, ArkGridGem, ArkGridInfo, ArkGridOption, ArkpassiveInfo, ArkpassiveItem, ArkpassivePoint, Arm, Avatar, AvatarDye, CardData, CardDetailSet, CardInfo, CardSet, CharacterInfo, Collect, CollectEquipment, CollectionInfo, CollectItem, Core, CoreEffect, Engraving, EquipInfo, Equipment, Gem, GemInfo, Hobby, Orb, Profile, Rune, Skill, SkillInfo, Stat, Stone, Tripod } from "../model/types";
+import { Accessory, ArkGridGem, ArkGridInfo, ArkGridOption, ArkpassiveInfo, ArkpassiveItem, ArkpassivePoint, Arm, Avatar, AvatarDye, CardData, CardDetailSet, CardInfo, CardSet, CharacterInfo, Collect, CollectEquipment, CollectionInfo, CollectItem, Core, CoreEffect, Engraving, EquipInfo, Equipment, Gem, GemInfo, Hobby, Orb, Profile, Skill, SkillInfo, Stat, Stone, Tripod } from "../model/types";
 import characterJsonData from "@/data/characters/data.json";
 import { getAbilityItems } from "./abilityEquipmentFeat";
 
@@ -588,39 +588,34 @@ function maxPoint(type: string): number {
 export function getSkillInfo( file: CharacterFile, gems: Gem[]): SkillInfo {
     const datas = file.skills;
     let skills: Skill[] = [];
-    if (datas) {
+    if (Array.isArray(datas)) {
         for (const item of datas) {
-            if (Number(item.Level) > 1) {
-                const parsedTooltip = JSON.parse(item.Tooltip);
+            if (item && typeof item === 'object' && Number(item.Level) > 1) {
+                let parsedTooltip: Record<string, unknown> = {};
+                try {
+                    const parsed = typeof item.Tooltip === 'string' ? JSON.parse(item.Tooltip) : item.Tooltip;
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) parsedTooltip = parsed;
+                } catch {
+                    // The skill remains visible when its tooltip is unavailable.
+                }
                 const info = findSkillInfoInTooltip(parsedTooltip);
                 const tripods: Tripod[] = [];
-                for (const tripod of item.Tripods) {
-                    if (Boolean(tripod.IsSelected)) {
+                for (const tripod of Array.isArray(item.Tripods) ? item.Tripods : []) {
+                    if (tripod && typeof tripod === 'object' && tripod.IsSelected === true) {
                         const newTripod: Tripod = {
-                            tier: Number(tripod.Tier),
-                            slot: Number(tripod.Slot),
-                            name: tripod.Name,
-                            icon: tripod.Icon,
-                            level: Number(tripod.Level)
+                            tier: toNumber(tripod.Tier),
+                            slot: toNumber(tripod.Slot),
+                            name: typeof tripod.Name === 'string' ? tripod.Name : '',
+                            icon: typeof tripod.Icon === 'string' ? tripod.Icon : '',
+                            level: toNumber(tripod.Level)
                         }
                         tripods.push(newTripod);
-                    }
-                }
-                let rune: Rune | null = null;
-                if (item.Rune) {
-                    const parsedRuneTooltip = JSON.parse(item.Tooltip);
-                    const runeDescription = findRuneInTooltip(parsedRuneTooltip);
-                    rune = {
-                        name: item.Rune.Name,
-                        icon: item.Rune.Icon,
-                        grade: item.Rune.Grade,
-                        description: runeDescription
                     }
                 }
                 let attackGem: Gem | null = null;
                 let timeGem: Gem | null = null;
                 for (const gem of gems) {
-                    if (gem.skillStr.includes(item.Name)) {
+                    if (typeof item.Name === 'string' && gem.skillStr.includes(item.Name)) {
                         if (gem.slotType === 'damage' || (!gem.slotType && (gem.skillStr.includes('피해') || gem.skillStr.includes('지원')))) {
                             attackGem = gem;
                         } else if (gem.slotType === 'haste' || (!gem.slotType && gem.skillStr.includes('재사용 대기시간'))) {
@@ -629,15 +624,14 @@ export function getSkillInfo( file: CharacterFile, gems: Gem[]): SkillInfo {
                     }
                 }
                 const newSkill: Skill = {
-                    name: item.Name,
-                    icon: item.Icon,
+                    name: typeof item.Name === 'string' ? item.Name : '',
+                    icon: typeof item.Icon === 'string' ? item.Icon : '',
                     level: Number(item.Level),
-                    type: item.Type,
+                    type: typeof item.Type === 'string' ? item.Type : '',
                     isCounter: info.isCounter,
                     power: info.power,
                     destroy: info.destroy,
                     tripods: tripods,
-                    rune: rune,
                     attackGem: attackGem,
                     timeGem: timeGem
                 }
@@ -648,8 +642,8 @@ export function getSkillInfo( file: CharacterFile, gems: Gem[]): SkillInfo {
     skills = skills.sort((a, b) => b.level - a.level);
     return {
         skills,
-        skillPoint: Number(file.profile.UsingSkillPoint) || 0,
-        maxPoint: Number(file.profile.TotalSkillPoint) || 0
+        skillPoint: toNumber(file.profile?.UsingSkillPoint),
+        maxPoint: toNumber(file.profile?.TotalSkillPoint)
     }
 }
 
@@ -688,21 +682,6 @@ function findSkillInfoInTooltip(parsed: any): SkillDetail {
         }
     }
     return info;
-}
-
-// 룬 설명 가져오기
-function findRuneInTooltip(parsed: any): string {
-    for (const key in parsed) {
-        const element = parsed[key];
-        const value = element?.value;
-
-        const element000 = value?.Element_000;
-        const element001 = value?.Element_001;
-        if (typeof element000 === 'string' && typeof element001 === 'string' && element000.includes('스킬 룬 효과')) {
-            return element001;
-        }
-    }
-    return "";
 }
 
 // 코어 툴팁에서 포인트별 코어 옵션을 가져온다.

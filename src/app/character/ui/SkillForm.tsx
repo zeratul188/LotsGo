@@ -86,7 +86,7 @@ function SkillListComponent({ skills, skillPoint, maxPoint }: SkillListComponent
                                             <p className="grow text-sm text-default-500">무력 평균</p>
                                             <Chip size="sm" radius="sm" color="success" variant="flat">{AvgSkillPowers(skills)}</Chip>
                                         </div>
-                                        <p className="mt-3 rounded-lg bg-default-100 px-2.5 py-2 text-[11px] leading-5 text-default-500 dark:bg-white/[0.05]">ⓘ 트라이포드와 룬 효과는 계산에 포함되지 않습니다.</p>
+                                        <p className="mt-3 rounded-lg bg-default-100 px-2.5 py-2 text-[11px] leading-5 text-default-500 dark:bg-white/[0.05]">ⓘ 트라이포드 효과는 계산에 포함되지 않습니다.</p>
                                     </div>
                                 </PopoverContent>
                             </Popover>
@@ -118,7 +118,7 @@ function SkillListComponent({ skills, skillPoint, maxPoint }: SkillListComponent
                                             <p className="grow text-sm text-default-500">총 파괴수치</p>
                                             <Chip size="sm" radius="sm" color="secondary" variant="flat">Lv.{getAllDestory(skills)}</Chip>
                                         </div>
-                                        <p className="mt-3 rounded-lg bg-default-100 px-2.5 py-2 text-[11px] leading-5 text-default-500 dark:bg-white/[0.05]">ⓘ 트라이포드와 룬 효과는 계산에 포함되지 않습니다.</p>
+                                        <p className="mt-3 rounded-lg bg-default-100 px-2.5 py-2 text-[11px] leading-5 text-default-500 dark:bg-white/[0.05]">ⓘ 트라이포드 효과는 계산에 포함되지 않습니다.</p>
                                     </div>
                                 </PopoverContent>
                             </Popover>
@@ -197,20 +197,8 @@ function SkillListComponent({ skills, skillPoint, maxPoint }: SkillListComponent
                                     </div>
                                 </div>
                             </div>
-                            <div className="w-full border-t border-default-200/70 p-1.5 md960:w-[330px] md960:border-l md960:border-t-0 dark:border-white/10">
-                                <div className="grid w-full grid-cols-3 gap-2">
-                                    <div className="flex min-w-0 flex-col justify-center rounded-lg bg-default-50 px-1.5 py-1 dark:bg-white/[0.03]">
-                                        <p className="mb-0.5 text-[10px] font-medium text-default-500">장착된 룬</p>
-                                        <div className="flex items-center gap-2">
-                                            <div className={`h-[34px] w-[34px] shrink-0 rounded-md p-[3px] ${getBackgroundByGrade(skill.rune ? skill.rune.grade : '')}`}>
-                                                {skill.rune ? <img
-                                                    src={skill.rune.icon}
-                                                    alt="스킬에 장착된 룬 이미지"
-                                                    className="h-7 w-7"/> : <></>}
-                                            </div>
-                                            <p className={`${getColorTextByGrade(skill.rune ? skill.rune.grade : '')} truncate text-xs`}>{skill.rune ? skill.rune.name : '룬 없음'}</p>
-                                        </div>
-                                    </div>
+                            <div className="w-full border-t border-default-200/70 p-1.5 md960:w-[260px] md960:border-l md960:border-t-0 dark:border-white/10">
+                                <div className="grid w-full grid-cols-2 gap-2">
                                     <Popover showArrow disableAnimation>
                                         <PopoverTrigger>
                                             <div className="flex min-h-[50px] w-full cursor-pointer flex-col items-start justify-center gap-0.5 rounded-lg bg-default-50 px-1.5 py-1 transition-colors hover:bg-default-100 dark:bg-white/[0.03] dark:hover:bg-white/[0.07]">

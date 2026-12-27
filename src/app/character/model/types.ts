@@ -218,7 +218,6 @@ export type Skill = {
     power: string, // 무력 수치
     destroy: number, // 파괴 수치
     tripods: Tripod[],
-    rune: Rune | null,
     attackGem: Gem | null,
     timeGem: Gem | null
 }
@@ -229,13 +228,6 @@ export type Tripod = {
     icon: string,
     level: number
 }
-export type Rune = {
-    name: string,
-    icon: string,
-    grade: string,
-    description: string
-}
-
 // 아크그리드
 export type ArkGridInfo = {
     cores: Core[],

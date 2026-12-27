@@ -14,6 +14,7 @@ import { ArkGridComponent } from "./ui/ArkGridForm";
 import { ProfileComponent } from "./ui/CharacterProfile";
 import AbilityEquipmentForm from "./ui/AbilityEquipmentForm";
 import ArkPassiveSummary from "./ui/ArkPassiveSummary";
+import { SkillComponent } from "./ui/SkillForm";
 import { CharacterHistory, getRecentCharacterHistory } from "./lib/history";
 
 function RefreshIcon({ className }: { className?: string }) {
@@ -347,6 +348,8 @@ export default function CharacterClient() {
                                 </div>
                                 <ArkPassiveSummary info={characterForm.characterInfo}/>
                             </>
+                        ) : selectedTabItem.id === 'skill' ? (
+                            <SkillComponent info={characterForm.characterInfo}/>
                         ) : selectedTabItem.id === 'arkgrid' ? (
                             <ArkGridComponent info={characterForm.characterInfo}/>
                         ) : (

@@ -119,13 +119,13 @@ export async function POST(req: NextRequest) {
         if (existingExpedition.exists() && oldNames.length > 0 && !oldNames.some((name: string) => names.includes(name))) {
             return NextResponse.json({ error: '원정대 캐시 연결이 충돌합니다.' }, { status: 409 });
         }
-        const metadata = {
+        const metadata: Record<string, unknown> = {
             ...previousMetadata,
-            expeditions: names.length === 1 && oldNames.length > 1 ? previousMetadata.expeditions : expeditions,
-            titles: Array.isArray(body.titles) ? body.titles : (previousMetadata.titles ?? []),
-            attackPieces: Array.isArray(body.attackPieces) ? body.attackPieces : (previousMetadata.attackPieces ?? []),
-            supportorPieces: Array.isArray(body.supportorPieces) ? body.supportorPieces : (previousMetadata.supportorPieces ?? [])
+            expeditions: names.length === 1 && oldNames.length > 1 ? previousMetadata.expeditions : expeditions
         };
+        delete metadata.titles;
+        delete metadata.attackPieces;
+        delete metadata.supportorPieces;
         if (Buffer.byteLength(JSON.stringify(metadata), 'utf8') > 900 * 1024) {
             return NextResponse.json({ error: '원정대 데이터가 저장 한도를 초과합니다.' }, { status: 413 });
         }
