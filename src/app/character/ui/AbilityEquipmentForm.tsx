@@ -33,16 +33,18 @@ function EffectLines({ effects, colors }: { effects: string[], colors?: (Ability
 
 function RefinementDots({ slot, effects, colors }: { slot: string; effects: string[], colors?: (AbilityEffectColor | null)[] }) {
     if (effects.length === 0) return <div></div>;
-    return <Tooltip showArrow content={(
-            <div className="w-full px-2 py-1 text-left">
-                <p className="mb-2 text-xs font-semibold text-foreground">{slot} 연마 효과</p>
-                <EffectLines effects={effects} colors={colors}/>
-            </div>
-        )}>
+    const content = <div className="w-full px-2 py-1 text-left">
+        <p className="mb-2 text-xs font-semibold text-foreground">{slot} 연마 효과</p>
+        <EffectLines effects={effects} colors={colors}/>
+    </div>;
+    const trigger = () =>
         <button type="button" aria-label={`${slot} 연마 효과 보기`} className="flex h-fit min-h-12 w-4 cursor-pointer flex-col items-center justify-center gap-1 rounded-md focus-visible:outline-2 focus-visible:outline-primary sm:min-h-14">
             {effects.slice(0, 5).map((effect, index) => <span key={`${effect}-${index}`} aria-hidden="true" className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', colors?.[index] ? effectDotClass[colors[index]!] : 'bg-default-400 dark:bg-default-500')}/>)}
-        </button>
-    </Tooltip>;
+        </button>;
+    return <>
+        <div className="sm:hidden"><Popover placement="bottom" showArrow><PopoverTrigger>{trigger()}</PopoverTrigger><PopoverContent>{content}</PopoverContent></Popover></div>
+        <div className="hidden sm:block"><Tooltip showArrow content={content}>{trigger()}</Tooltip></div>
+    </>;
 }
 
 function AbilitySlot({ slot, item, accessory }: { slot: string; item?: AbilityItem; accessory: boolean }) {

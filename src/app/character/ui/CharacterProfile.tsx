@@ -50,17 +50,17 @@ export function ProfileComponent({ info, isBadge }: { info: CharacterInfo; isBad
         ...(info.profile.arkpassiveTitle && info.profile.arkpassiveTitle !== '-' ? [{ label: '전투 스타일', value: info.profile.arkpassiveTitle }] : [])
     ];
 
-    return <section className="w-full border-b border-[#333333] bg-[#111111] text-white">
-        <div className="relative mx-auto max-w-[1280px] overflow-hidden px-4 sm:px-5 lg:h-[300px]">
+    return <section className="w-full border-b border-[#333333] bg-[#15171c] text-white">
+        <div className="relative mx-auto max-w-[1280px] overflow-hidden bg-[#15171c] px-4 sm:px-5 lg:h-[300px]">
             <div className="pointer-events-none absolute inset-0 overflow-hidden lg:inset-y-0 lg:left-1/2 lg:right-auto lg:w-[440px] lg:-translate-x-1/2 lg:[mask-image:linear-gradient(to_right,transparent,black_7%,black_93%,transparent)]">
                 <img src={info.profile.characterImageUrl} alt={`${info.nickname} 캐릭터 이미지`}
                     className={clsx("h-auto w-full object-contain object-top opacity-55 lg:h-[500px] lg:origin-top lg:scale-125 lg:object-cover lg:opacity-100", upperClass.includes(info.profile.className) ? "lg:-translate-y-[28%]" : "lg:-translate-y-[13%]")}/>
             </div>
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#111111] via-[#111111]/20 to-[#111111] lg:via-transparent"/>
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#15171c] via-[#15171c]/20 to-[#15171c] lg:via-transparent"/>
             <div className="relative z-10 grid grid-cols-1 gap-4 py-4 lg:h-full lg:grid-cols-[minmax(0,1fr)_minmax(300px,440px)_minmax(0,1fr)] lg:gap-3 lg:py-5">
                 <div className="flex min-w-0 flex-col items-start">
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">{details.map(({ label, value }) => <div key={label} className="flex items-center gap-1.5 whitespace-nowrap"><span className="text-white/50">{label}</span><span className="font-semibold text-white">{value}</span></div>)}</div>
-                    <p className="mt-2 flex items-center gap-1 text-xs text-white"><TitleIcon title={title} className="mr-1 h-[1em] w-[1em] scale-[1.75]"/><span><span className="font-bold">{title || '-'}</span>{info.profile.guildName !== '-' ? ` · ${info.profile.guildName} 길드` : ''}</span></p>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">{details.map(({ label, value }) => <div key={label} className="flex items-center gap-1.5 whitespace-nowrap"><span className="text-white/50">{label}</span><span className="font-semibold text-white">{value}</span></div>)}</div>
+                    <p className="mt-2 flex items-center gap-1 text-base text-white"><TitleIcon title={title} className="mr-1 h-[1em] w-[1em] scale-[1.75]"/><span><span className="font-bold">{title || '-'}</span>{info.profile.guildName !== '-' ? ` · ${info.profile.guildName} 길드` : ''}</span></p>
                     <div className="mt-2"><Nickname name={info.nickname} badge={isBadge}/></div>
                     <div className="mt-4 flex max-w-full flex-col items-start gap-1.5 lg:mt-auto lg:pt-4">
                         <LevelPill label="전투 레벨" value={info.profile.characterLevel.toLocaleString()} color="bg-gradient-to-r from-orange-500 to-red-500"/>

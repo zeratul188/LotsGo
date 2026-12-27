@@ -133,7 +133,7 @@ export function ExpeditionsComponent({ expeditions }: ExpeditionComponentProps) 
             {serverNames.map((server) => {
                 const serverCharacters = expeditions
                     .filter((character) => character.server === server)
-                    .sort((a, b) => b.level - a.level);
+                    .sort((a, b) => b.combatPower - a.combatPower || b.level - a.level);
                 const characterColumns = [
                     serverCharacters.filter((_, index) => index % 2 === 0),
                     serverCharacters.filter((_, index) => index % 2 === 1),

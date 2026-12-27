@@ -5,7 +5,7 @@ import { decrypt } from '@/utiils/crypto';
 import type { LoginUser } from '../../store/loginSlice';
 import data from "@/data/characters/data.json";
 import { saveHistory, updateHistory } from "./history";
-import { Badge } from "../../api/administrator/badge/route";
+import type { Badge } from "../../api/administrator/badge/route";
 import { CardData, CardPiece, CardSet, CharacterInfo, Equipment, ExpeditionCharacterInfo, Gem, Stat, StoneEffect, Title } from "../model/types";
 import { getCharacterInfoByFile, toNumber } from "./characterInfo";
 import { ReactNode, createElement } from "react";
@@ -163,9 +163,17 @@ export function handleSearch(searchValue: string, setSearched: SetStateFn<boolea
 
 export async function loadProfile(nickname: string, ui: LoadProfileUI) {
     ui.setLoading(true);
+    ui.setBadge(false);
     try {
         const { armory, expeditions } = await loadArmory(nickname, false);
         const info = parseArmory(armory);
+        try {
+            const badgeRes = await fetch('/api/administrator/badge');
+            if (badgeRes.ok) {
+                const badges: Badge[] = await badgeRes.json();
+                ui.setBadge(badges.some(badge => badge.nickname === nickname));
+            }
+        } catch { /* 후원자 정보 조회 실패 시 기본 닉네임을 표시합니다. */ }
         ui.setExpeditions(expeditions);
         ui.setCharacterInfo(info);
         ui.setNothing(false);

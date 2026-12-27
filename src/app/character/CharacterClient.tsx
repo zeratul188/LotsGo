@@ -8,6 +8,7 @@ import { Button, Divider, Input, Tooltip } from "@heroui/react";
 import { handleSearch, loadProfile, LoadProfileUI, UpdatePayload, UpdateUI, useClickUpdate } from "./lib/characterFeat";
 import { useMobileQuery } from "@/utiils/utils";
 import LineAd from "../ad/LineAd";
+import BoxAd from "../ad/BoxAd";
 import Script from "next/script";
 import FixedLineAd from "../ad/FixedLineAd";
 import { ArkGridComponent } from "./ui/ArkGridForm";
@@ -266,6 +267,19 @@ export default function CharacterClient() {
         <>
             <div className="w-full">
                 <ProfileComponent info={characterForm.characterInfo} isBadge={characterForm.isBadge}/>
+                {isMobile ? (
+                    <div className="mt-4 flex w-full justify-center overflow-hidden px-4">
+                        <div className="min-h-[60px] max-h-[80px] w-full max-w-[970px]">
+                            <LineAd isLoaded={true}/>
+                        </div>
+                    </div>
+                ) : (
+                    <div className="mt-4 flex w-full justify-center overflow-hidden">
+                        <div className="mx-4 flex w-full max-w-[1240px] justify-center rounded-2xl bg-[#eeeeee] p-4 dark:bg-[#222222]">
+                            <FixedLineAd isLoaded={true}/>
+                        </div>
+                    </div>
+                )}
                 <div className="min-h-[calc(100vh-65px)] p-5 w-full max-w-[1280px] mx-auto">
                     <div className="rounded-2xl border border-default-200 bg-white p-2 shadow-sm dark:border-white/10 dark:bg-[#171717] md960:flex md960:items-center md960:gap-3">
                     <div className="min-w-0 grow overflow-x-auto rounded-xl bg-gradient-to-r from-default-100 via-primary-50/80 to-default-100 scrollbar-hide dark:from-white/[0.05] dark:via-primary/10 dark:to-white/[0.05]">
@@ -368,6 +382,21 @@ export default function CharacterClient() {
                             </div>
                         )}
                     </div>
+                    {isMobile ? (
+                        <div className="mt-4 flex w-full justify-center px-4">
+                            <div className="min-h-[100px] w-full max-w-[360px]">
+                                <BoxAd isLoaded={true}/>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="mt-8 flex w-full justify-center overflow-hidden px-4">
+                            <div className="flex w-full max-w-[1240px] justify-center rounded-2xl bg-[#eeeeee] p-8 dark:bg-[#222222]">
+                                <div className="min-h-[60px] max-h-[80px] w-full max-w-[970px]">
+                                    <LineAd isLoaded={true}/>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
                 <Script
                     async
