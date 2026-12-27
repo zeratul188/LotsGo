@@ -7,12 +7,28 @@ const API_KEY = process.env.NEXT_PUBLIC_LOSTARK_API_KEY;
 
 export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
-    const value = searchParams.get('value');
-    const code = searchParams.get('code');
-    const key = searchParams.get('key');
+    return loadLostark(searchParams.get('value'), searchParams.get('code'), searchParams.get('key'));
+}
+
+export async function POST(req: NextRequest) {
+    let body: unknown;
+    try {
+        body = await req.json();
+    } catch {
+        return NextResponse.json({ error: '올바르지 않은 요청입니다.' }, { status: 400 });
+    }
+    if (!body || typeof body !== 'object') {
+        return NextResponse.json({ error: '올바르지 않은 요청입니다.' }, { status: 400 });
+    }
+    const { value, code, key } = body as Record<string, unknown>;
+    const normalizedCode = typeof code === 'number' && Number.isInteger(code) ? String(code) : code;
+    return loadLostark(value, normalizedCode, key);
+}
+
+async function loadLostark(value: unknown, code: unknown, key: unknown) {
     let apiKey = API_KEY;
 
-    if (key && key !== 'null'&& key !== 'undefined') {
+    if (typeof key === 'string' && key && key !== 'null' && key !== 'undefined') {
         apiKey = key;
     }
 

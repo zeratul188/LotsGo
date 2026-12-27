@@ -1,163 +1,81 @@
 'use client'
 
-import { Card, CardBody, Tooltip } from "@heroui/react";
+import { Tooltip } from "@heroui/react";
 import clsx from "clsx";
-import { useMobileQuery } from "@/utiils/utils";
 import VegaIcon from "@/Icons/VegaIcon";
-import { ItemLevelIcon } from "@/Icons/ItemLevelIcon";
+import AttackIcon from "@/Icons/AttackIcon";
+import SupportorIcon from "@/Icons/SupportorIcon";
 import type { CharacterInfo } from "../model/types";
-import { getParsedText, getTitleData } from "../lib/characterFeat";
+import { getParsedText } from "../lib/characterFeat";
 import { TitleIcon } from "./TitleIcon";
-import { getColorTextByGrade } from "@/utiils/utils";
+import '../css/effects.css';
 
 const upperClass = ['도화가', '기상술사', '환수사'];
 
-function ProfileMetadata({ info, mobile = false }: { info: CharacterInfo; mobile?: boolean }) {
+function Nickname({ name, badge }: { name: string; badge: boolean }) {
+    if (!badge) return <h1 className="text-2xl font-bold text-white">{name}</h1>;
+    return <div className="flex items-center gap-2">
+        <div className="tag-container"><div className="flex"><span className="battletag">{name}</span><div className="empty-box"/></div><span className="tail-wrapper"><span className="tail-box"/></span></div>
+        <Tooltip showArrow content="후원자 뱃지"><div className="supporter-badge-emblem" aria-label="후원자 뱃지"><VegaIcon className="supporter-badge-icon"/></div></Tooltip>
+    </div>;
+}
+
+function LevelPill({ label, value, color }: { label: string; value: string; color: string }) {
+    return <div className="flex w-fit max-w-full items-center overflow-hidden rounded-full bg-white/10 text-xs text-white shadow-sm">
+        <span className={clsx("shrink-0 px-2 py-1 font-semibold", color)}>{label}</span>
+        <span className="truncate px-2 py-1">{value}</span>
+    </div>;
+}
+
+function CombatPower({ info }: { info: CharacterInfo }) {
+    const support = info.profile.characterType === 'supportor';
+    return <div className={clsx("w-fit max-w-full rounded-2xl px-4 py-2.5 text-left shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)] lg:ml-auto lg:text-right", support
+        ? "bg-gradient-to-br from-emerald-950/80 via-[#18181b] to-emerald-950/30"
+        : "bg-gradient-to-br from-rose-950/80 via-[#18181b] to-rose-950/30")}>
+        <p className="text-xs font-medium text-white/65">현재 전투력</p>
+        <div className="mt-1 flex items-end justify-start gap-2 lg:justify-end">
+            <span className={clsx("text-2xl font-black leading-none tabular-nums sm:text-3xl", support ? "text-emerald-300" : "text-rose-300")}>
+                {info.profile.combatPower.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+            </span>
+            <span className={clsx("mb-0.5", support ? "text-emerald-300" : "text-rose-300")}>{support ? <SupportorIcon size={16}/> : <AttackIcon size={16}/>}</span>
+        </div>
+    </div>;
+}
+
+export function ProfileComponent({ info, isBadge }: { info: CharacterInfo; isBadge: boolean }) {
+    const title = info.profile.title ? getParsedText(info.profile.title) : '';
     const details = [
         { label: '서버', value: info.profile.server },
         { label: '직업', value: info.profile.className },
-        ...(info.profile.arkpassiveTitle ? [{ label: '전투 스타일', value: info.profile.arkpassiveTitle }] : []),
+        ...(info.profile.arkpassiveTitle && info.profile.arkpassiveTitle !== '-' ? [{ label: '전투 스타일', value: info.profile.arkpassiveTitle }] : [])
     ];
 
-    return (
-        <div className={mobile
-            ? "flex min-h-6 w-max max-w-[calc(100vw-24px)] flex-col items-stretch rounded-md bg-black/55 px-2 py-1 ring-1 ring-white/10 backdrop-blur-sm"
-            : "flex min-h-6 max-w-full flex-wrap items-center gap-y-1"}>
-            {details.map(({ label, value }) => (
-                <div
-                    key={label}
-                    className={mobile
-                        ? "grid w-full grid-cols-[58px_minmax(0,max-content)] gap-2 border-t border-white/20 py-0.5 first:border-t-0"
-                        : "flex items-center gap-2 whitespace-nowrap border-l border-default-300/70 px-3 first:border-l-0 first:pl-0 dark:border-white/15"}
-                >
-                    <span className={clsx("text-[11px]", mobile ? "text-white/60" : "text-default-500")}>{label}</span>
-                    <span className={clsx("text-sm font-semibold tracking-tight", mobile ? "break-words text-left text-xs text-white" : "text-foreground")}>{value}</span>
-                </div>
-            ))}
-        </div>
-    );
-}
-
-export function ProfileComponent({ info, isBadge }: { info: CharacterInfo, isBadge: boolean }) {
-    const isMobile = useMobileQuery();
-    const title = info.profile.title ? getParsedText(info.profile.title) : '';
-    const titleData = getTitleData(title);
-    const titleClassName = clsx(titleData && getColorTextByGrade(titleData.grade), titleData && "font-bold");
-    return (
-        <div className="w-full h-[max-content] sm:h-[300px] border-b-1 border-[#dddddd] dark:border-[#333333] bg-[#F6F6F6] dark:bg-[#111111]">
-            <div className="w-full h-full max-w-[1280px] mx-auto flex flex-col-reverse sm:flex-row relative">
-                <div className="p-5 h-full hidden sm:flex flex-col">
-                    <ProfileMetadata info={info}/>
-                    <p className="mt-2 flex items-center gap-1">
-                        <TitleIcon title={title} className="mr-1 h-[1em] w-[1em] scale-[1.75]"/>
-                        <span>
-                            <span className={titleClassName}>{title || '-'}</span>
-                            {info.profile.guildName !== '-' ? ` · ${info.profile.guildName} 길드` : ''}
-                        </span>
-                    </p>
-                    {isBadge ? (
-                        <div className="flex gap-2 items-center">
-                            <div className="tag-container">
-                                <div className="flex">
-                                    <span className="battletag">{info.nickname}</span>
-                                    <div className="empty-box"></div>
-                                </div>
-                                <span className="tail-wrapper">
-                                    <span className="tail-box"></span>
-                                </span>
-                            </div>
-                            <Tooltip showArrow content="후원자 뱃지">
-                                <div className="supporter-badge-emblem" aria-label="후원자 뱃지">
-                                    <VegaIcon className="supporter-badge-icon"/>
-                                </div>
-                            </Tooltip>
-                        </div>
-                    ) : <p className="text-2xl font-bold">{info.nickname}</p>}
-                    <div className="mt-2 w-fit flex items-center rounded-full bg-white dark:bg-[#18181b] shadow-md">
-                        <p className="rounded-l-full h-full flex items-center bg-gradient-to-r from-orange-500 to-red-500 py-0.5 pl-2 pr-1.5 text-xs text-white">전투 레벨</p>
-                        <p className="py-0.5 pl-2.5 pr-3 text-sm">{info.profile.characterLevel.toLocaleString()}</p>
-                    </div>
-                    <div className="mt-2 w-fit flex items-center rounded-full bg-white dark:bg-[#18181b] shadow-md">
-                        <p className="rounded-l-full h-full flex items-center bg-gradient-to-r from-pink-500 to-purple-500 py-0.5 pl-2 pr-1.5 text-xs text-white">원정대 레벨</p>
-                        <p className="py-0.5 pl-2.5 pr-3 text-sm">{info.profile.expeditionLevel}</p>
-                    </div>
-                    <div className="mt-2 w-fit flex items-center rounded-full bg-white dark:bg-[#18181b] shadow-md">
-                        <p className="rounded-l-full h-full flex items-center bg-gradient-to-r from-sky-500 to-blue-500 py-0.5 pl-2 pr-1.5 text-xs text-white">영지</p>
-                        <p className="py-0.5 pl-2.5 pr-3 text-sm">Lv.{info.profile.townLevel} {info.profile.townName}</p>
-                    </div>
-                    <div className="grow flex flex-row items-center gap-3 mt-5">
-                        <Tooltip showArrow content="아이템 레벨">
-                            <Card radius="sm" shadow="sm" isBlurred>
-                                <CardBody className="px-3 py-1">
-                                    <div className="flex items-center gap-1">
-                                        <ItemLevelIcon size={34}/>
-                                        <p className="text-3xl font-bold">{info.profile.itemLevel.toFixed(2)}</p>
-                                    </div>
-                                </CardBody>
-                            </Card>
-                        </Tooltip>
-                        {info.profile.emblems.map((emblem, idx) => (
-                            <img key={idx} src={emblem} alt={`emblem-${idx}`} className="w-[40px] h-[40px]"/>
-                        ))}
+    return <section className="w-full border-b border-[#333333] bg-[#15171c] text-white">
+        <div className="relative mx-auto max-w-[1280px] overflow-hidden bg-[#15171c] px-4 sm:px-5 lg:h-[300px]">
+            <div className="pointer-events-none absolute inset-0 overflow-hidden lg:inset-y-0 lg:left-1/2 lg:right-auto lg:w-[440px] lg:-translate-x-1/2 lg:[mask-image:linear-gradient(to_right,transparent,black_7%,black_93%,transparent)]">
+                <img src={info.profile.characterImageUrl} alt={`${info.nickname} 캐릭터 이미지`}
+                    className={clsx("h-auto w-full object-contain object-top opacity-55 lg:h-[500px] lg:origin-top lg:scale-125 lg:object-cover lg:opacity-100", upperClass.includes(info.profile.className) ? "lg:-translate-y-[28%]" : "lg:-translate-y-[13%]")}/>
+            </div>
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#15171c] via-[#15171c]/20 to-[#15171c] lg:via-transparent"/>
+            <div className="relative z-10 grid grid-cols-1 gap-4 py-4 lg:h-full lg:grid-cols-[minmax(0,1fr)_minmax(300px,440px)_minmax(0,1fr)] lg:gap-3 lg:py-5">
+                <div className="flex min-w-0 flex-col items-start">
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">{details.map(({ label, value }) => <div key={label} className="flex items-center gap-1.5 whitespace-nowrap"><span className="text-white/50">{label}</span><span className="font-semibold text-white">{value}</span></div>)}</div>
+                    <p className="mt-2 flex items-center gap-1 text-base text-white"><TitleIcon title={title} className="mr-1 h-[1em] w-[1em] scale-[1.75]"/><span><span className="font-bold">{title || '-'}</span>{info.profile.guildName !== '-' ? ` · ${info.profile.guildName} 길드` : ''}</span></p>
+                    <div className="mt-2"><Nickname name={info.nickname} badge={isBadge}/></div>
+                    <div className="mt-4 flex max-w-full flex-col items-start gap-1.5 lg:mt-auto lg:pt-4">
+                        <LevelPill label="전투 레벨" value={info.profile.characterLevel.toLocaleString()} color="bg-gradient-to-r from-orange-500 to-red-500"/>
+                        <LevelPill label="원정대 레벨" value={info.profile.expeditionLevel.toLocaleString()} color="bg-gradient-to-r from-pink-500 to-purple-500"/>
+                        <LevelPill label="영지" value={`Lv.${info.profile.townLevel} ${info.profile.townName}`} color="bg-gradient-to-r from-sky-500 to-blue-500"/>
                     </div>
                 </div>
-                <div className="z-1 relative flex h-[300px] flex-col bg-gradient-to-r from-[#15181d] via-[#15181d]/25 to-transparent p-3 sm:hidden">
-                    <ProfileMetadata info={info} mobile/>
-                    <p className="mt-2 flex items-center gap-1 text-xs text-[#dddddd]">
-                        <TitleIcon title={title} className="mr-1 h-[1em] w-[1em] scale-[1.75]"/>
-                        <span>
-                            <span className={titleClassName}>{title}</span>
-                            {info.profile.guildName !== '-' ? ` · ${info.profile.guildName} 길드` : ''}
-                        </span>
-                    </p>
-                    {isBadge ? (
-                        <div className="flex gap-2 items-center">
-                            <div className="tag-container-mobile mt-1">
-                                <div className="flex">
-                                    <span className="battletag">{info.nickname}</span>
-                                    <div className="empty-box-mobile"></div>
-                                </div>
-                                <span className="tail-wrapper">
-                                    <span className="tail-box-mobile"></span>
-                                </span>
-                            </div>
-                            <Tooltip showArrow content="후원자 뱃지">
-                                <div className="supporter-badge-emblem supporter-badge-emblem-mobile" aria-label="후원자 뱃지">
-                                    <VegaIcon className="supporter-badge-icon"/>
-                                </div>
-                            </Tooltip>
-                        </div>
-                    ) : <p className="text-xl font-bold text-white">{info.nickname}</p>}
-                    <div className="mt-auto flex w-full items-end">
-                        <div className="grid min-w-0 grid-cols-[68px_minmax(0,1fr)] gap-x-1 gap-y-0.5 rounded-md bg-black/35 px-2 py-1">
-                            <p className="text-xs text-white/60">아이템 레벨</p>
-                            <p className="text-xs font-semibold text-white">{info.profile.itemLevel.toLocaleString()}</p>
-                            <p className="text-xs text-white/60">전투 레벨</p>
-                            <p className="text-xs font-semibold text-white">{info.profile.characterLevel.toLocaleString()}</p>
-                            <p className="text-xs text-white/60">원정대 레벨</p>
-                            <p className="text-xs font-semibold text-white">{info.profile.expeditionLevel.toLocaleString()}</p>
-                            <p className="text-xs text-white/60">영지</p>
-                            <p className="truncate text-xs font-semibold text-white">Lv.{info.profile.townLevel} {info.profile.townName}</p>
-                        </div>
-                    </div>
-                    <div className="absolute bottom-3 right-3 flex gap-1">
-                        {info.profile.emblems.map((emblem, idx) => (
-                            <img key={idx} src={emblem} alt={`emblem-${idx}`} className="w-[28px] h-[28px]"/>
-                        ))}
-                    </div>
-                </div>
-                <div className="grow hidden sm:block"/>
-                <div className="absolute sm:static top-0 left-0 z-0 bg-[#15181d] sm:bg-transparent w-[100vw] sm:w-[440px] h-full sm:h-[300px] overflow-hidden sm:[mask-image:linear-gradient(to_right,transparent,black,black,black)] lg1280:[mask-image:linear-gradient(to_right,transparent,black,black,transparent)]">
-                    <img
-                        src={info.profile.characterImageUrl}
-                        alt="character-image"
-                        className={clsx(
-                            "w-[100vw] h-[500px] object-cover scale-130 origin-top",
-                            isMobile ? "translate-x-[20%]" : "",
-                            upperClass.includes(info.profile.className) ? "translate-y-[-28%]" : "translate-y-[-13%]"
-                        )}/>
+                <div className="hidden lg:block"/>
+                <div className="flex min-w-0 flex-col items-start text-left lg:items-end lg:text-right">
+                    <p className="text-sm text-white/65">아이템 레벨</p>
+                    <p className="mt-1 whitespace-nowrap leading-none text-white"><span className="mr-1 text-xl font-normal">Lv.</span><span className="text-2xl font-black tabular-nums sm:text-4xl">{info.profile.itemLevel.toFixed(2)}</span></p>
+                    <div className="mt-3 flex flex-wrap justify-start gap-2 lg:justify-end">{info.profile.emblems.map((emblem, index) => <img key={`${emblem}-${index}`} src={emblem} alt={`캐릭터 휘장 ${index + 1}`} className="h-8 w-8 object-contain sm:h-10 sm:w-10"/>)}</div>
+                    <div className="mt-4 w-full lg:mt-auto lg:pt-4"><CombatPower info={info}/></div>
                 </div>
             </div>
         </div>
-    )
+    </section>;
 }

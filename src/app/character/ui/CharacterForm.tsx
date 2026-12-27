@@ -24,10 +24,8 @@ import {
     getColorByQuality, 
     getColorByType, 
     getColorProgressArkpassive, 
-    getCountAtkGems, 
-    getCountDekGems, 
     getEngravingSrcByName, 
-    getGemSimpleTailName, 
+    getGemSimpleTailName,
     getParsedText, 
     getProgressColorByHonor, 
     getProgressMaxByHonor, 
@@ -873,7 +871,7 @@ export function EquipmentComponent({ info }: { info: CharacterInfo }) {
 }
 
 // 보석 컴포넌트
-function GemComponent({ info }: { info: CharacterInfo }) {
+export function GemComponent({ info }: { info: CharacterInfo }) {
     const [attack, setAttack] = useState(0);
     const gems = info.gems;
 
@@ -883,17 +881,24 @@ function GemComponent({ info }: { info: CharacterInfo }) {
         setAttack(sum);
     }, [info]);
 
-    const attackLength = gems.filter(item => item.skillStr.includes('피해') || item.skillStr.includes('지원 효과')).length;
-    const cooldownLength = gems.filter(item => item.skillStr.includes('재사용 대기시간')).length;
+    const gemGroup = (item: (typeof gems)[number]): 'damage' | 'haste' | null => {
+        const slotType = item.slotType;
+        if (slotType) return slotType;
+        if (item.skillStr.includes('피해') || item.skillStr.includes('지원 효과')) return 'damage';
+        if (item.skillStr.includes('재사용 대기시간')) return 'haste';
+        return null;
+    };
     const attackGems = gems
-        .filter(item => item.skillStr.includes('피해') || item.skillStr.includes('지원 효과'))
+        .filter(item => gemGroup(item) === 'damage')
         .sort((a, b) => b.level - a.level);
     const cooldownGems = gems
-        .filter(item => item.skillStr.includes('재사용 대기시간'))
+        .filter(item => gemGroup(item) === 'haste')
         .sort((a, b) => b.level - a.level);
-    const attackGroupLabel = attackLength >= 3 ? '피해 및 지원 효과' : attackLength === 2 ? '피해·지원' : '피해';
-    const cooldownGroupLabel = cooldownLength >= 3 ? '쿨타임 감소' : cooldownLength === 2 ? '쿨타임' : '쿨';
-    const emptySlotCount = Math.max(0, 11 - gems.length);
+    const attackLength = attackGems.length;
+    const cooldownLength = cooldownGems.length;
+    const attackGroupLabel = '피해 슬롯';
+    const cooldownGroupLabel = '가속 슬롯';
+    const emptySlotCount = Math.max(0, 11 - attackLength - cooldownLength);
     const averageGemLevel = gems.length > 0
         ? gems.reduce((sum, gem) => sum + gem.level, 0) / gems.length
         : null;
@@ -913,12 +918,13 @@ function GemComponent({ info }: { info: CharacterInfo }) {
                             className="h-full w-full object-cover"/>
                     </div>
                     <div className={clsx(
-                        "flex w-full items-center justify-center px-1 py-1 text-[10px] font-semibold",
+                        "flex w-full items-center justify-center px-1 py-1 text-[11px] font-bold text-orange-700 dark:text-orange-400",
                         type === 'attack'
-                            ? "bg-danger/10 text-danger-700 dark:text-danger-300"
-                            : "bg-success/10 text-success-700 dark:text-success-300"
+                            ? "bg-danger/10"
+                            : "bg-success/10"
                     )}>
-                        <span className="truncate">{gem.level} {getGemSimpleTailName(gem)}</span>
+                        <span className="font-bold">{gem.level}</span>
+                        <span className="ml-0.5 font-normal">{getGemSimpleTailName(gem)}</span>
                     </div>
                 </div>
             </PopoverTrigger>
@@ -939,7 +945,7 @@ function GemComponent({ info }: { info: CharacterInfo }) {
             <CardHeader className="flex flex-col items-stretch gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
                 <div className="min-w-0 grow">
                     <p className="text-lg font-semibold">보석</p>
-                    <p className="mt-0.5 text-[11px] text-default-500">피해 및 지원 효과와 쿨타임 감소 보석의 장착 현황</p>
+                    <p className="mt-0.5 text-[11px] text-default-500">피해 슬롯과 가속 슬롯의 보석 장착 현황</p>
                 </div>
                 <div className="grid grid-cols-3 divide-x divide-default-200/80 border-t border-default-200/80 pt-2 dark:divide-white/10 dark:border-white/10 sm:w-auto sm:border-l sm:border-t-0 sm:pl-2 sm:pt-0">
                     <div className="min-w-[76px] px-2.5 text-center">
@@ -948,7 +954,7 @@ function GemComponent({ info }: { info: CharacterInfo }) {
                     </div>
                     <div className="min-w-[76px] px-2.5 text-center">
                         <p className="text-[10px] text-default-500">보석 구성</p>
-                        <p className="mt-0.5 text-sm font-bold"><span className="text-danger-600 dark:text-danger-400">{getCountAtkGems(gems)}겁</span> <span className="text-success-600 dark:text-success-400">{getCountDekGems(gems)}작</span></p>
+                        <p className="mt-0.5 text-sm font-bold"><span className="text-danger-600 dark:text-danger-400">피해 {attackLength}</span> <span className="text-success-600 dark:text-success-400">가속 {cooldownLength}</span></p>
                     </div>
                     <Tooltip showArrow content="기본 공격력">
                         <div className="min-w-[76px] px-2.5 text-center">
@@ -968,13 +974,13 @@ function GemComponent({ info }: { info: CharacterInfo }) {
                         {attackLength > 0 ? (
                             <div
                                 className="min-w-0 rounded-lg border border-danger/20 bg-danger/[0.025] p-2.5 dark:border-danger/25 dark:bg-danger/[0.045]"
-                                title="피해 및 지원 효과"
+                                title="피해 슬롯"
                                 style={{ gridColumn: `span ${attackLength} / span ${attackLength}` }}>
                                 <div className="mb-2 flex items-center gap-1.5">
                                     <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-danger/10 text-danger" aria-hidden="true">
                                         <AttackIcon size={14} color="currentColor"/>
                                     </span>
-                                    <p className={clsx("min-w-0 truncate text-xs font-semibold", attackLength === 1 && "sr-only")}>{attackGroupLabel}</p>
+                                    <p className="min-w-0 truncate text-xs font-semibold">{attackGroupLabel}</p>
                                     <span className="ml-auto shrink-0 rounded-full bg-danger/10 px-2 py-0.5 text-[10px] font-semibold text-danger">{attackLength}개</span>
                                 </div>
                                 <div
@@ -988,7 +994,7 @@ function GemComponent({ info }: { info: CharacterInfo }) {
                         {cooldownLength > 0 ? (
                             <div
                                 className="min-w-0 rounded-lg border border-success/20 bg-success/[0.025] p-2.5 dark:border-success/25 dark:bg-success/[0.045]"
-                                title="쿨타임 감소"
+                                title="가속 슬롯"
                                 style={{ gridColumn: `span ${cooldownLength} / span ${cooldownLength}` }}>
                                 <div className="mb-2 flex items-center gap-1.5">
                                     <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-success/10 text-success" aria-hidden="true">
@@ -998,7 +1004,7 @@ function GemComponent({ info }: { info: CharacterInfo }) {
                                             <path d="M12 7v5l-3 2"/>
                                         </svg>
                                     </span>
-                                    <p className={clsx("min-w-0 truncate text-xs font-semibold", cooldownLength === 1 && "sr-only")}>{cooldownGroupLabel}</p>
+                                    <p className="min-w-0 truncate text-xs font-semibold">{cooldownGroupLabel}</p>
                                     <span className="ml-auto shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success">{cooldownLength}개</span>
                                 </div>
                                 <div
@@ -1145,27 +1151,26 @@ function CardComponent({ info, attackPieces, supportorPieces }: CardComponentPro
 }
 
 // 스택 컴포넌트
-function StatComponent({ info }: { info: CharacterInfo }) {
+export function StatComponent({ info, inAbilityGrid = false }: { info: CharacterInfo, inAbilityGrid?: boolean }) {
     const stat = info.stats;
     const isMobile = useMobileQuery();
     const combatStats = [...stat]
-        .filter(item => item.type !== '최대 생명력' && item.type !== '공격력')
+        .filter(item => ['치명', '특화', '신속', '기량'].includes(item.type))
         .sort((a, b) => b.value - a.value);
     const distributionStats = [...combatStats].reverse();
 
     return (
-        <Card radius="md" className={abilityCardClass}>
+        <Card radius="md" className={clsx(abilityCardClass, inAbilityGrid && 'h-full')}>
             <CardHeader className="flex items-center justify-between px-5 py-4">
                 <div>
                     <p className="text-lg font-semibold">특성</p>
-                    <p className="mt-0.5 text-[11px] text-default-500">기본 능력치와 전투 특성</p>
                 </div>
             </CardHeader>
             <Divider/>
             <CardBody className="px-4 py-3">
                 <div role="table" aria-label="캐릭터 특성" className="w-full">
                     <div className="border-b border-default-200/70 px-1 pb-2 text-xs font-semibold text-default-600 dark:border-white/10 dark:text-default-400">기본 능력치</div>
-                    <div role="rowgroup" className="divide-y divide-default-200/70 dark:divide-white/10">
+                    <div role="rowgroup" className="grid grid-cols-2 gap-2">
                     <Tooltip
                         showArrow
                         placement={isMobile ? 'top' : 'left'}
@@ -1176,10 +1181,12 @@ function StatComponent({ info }: { info: CharacterInfo }) {
                                 )) : <></>}
                             </ul>
                         </div>}>
-                        <div role="row" className="flex min-h-11 w-full cursor-help items-center gap-2 px-1 py-2 transition-colors hover:bg-default-50 dark:hover:bg-white/[0.04]">
-                            <span aria-hidden="true" className="w-[15px] shrink-0 text-rose-600 dark:text-rose-300"><AttackIcon size={15} color="currentColor"/></span>
-                            <span role="cell" className="min-w-0 grow text-xs text-default-600 dark:text-default-400">기본 공격력</span>
-                            <span role="cell" className="shrink-0 text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-300">{getStatByType(stat, '공격력') ? getStatByType(stat, '공격력')?.value.toLocaleString() : 0}</span>
+                        <div role="row" className="min-w-0 cursor-help rounded-md px-1 py-2 transition-colors hover:bg-default-50 dark:hover:bg-white/[0.04]">
+                            <div className="flex items-center gap-1.5">
+                                <span aria-hidden="true" className="shrink-0 text-rose-600 dark:text-rose-300"><AttackIcon size={15} color="currentColor"/></span>
+                                <span role="cell" className="min-w-0 text-xs text-default-600 dark:text-default-400">기본 공격력</span>
+                            </div>
+                            <span role="cell" className="mt-1 block text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-300">{getStatByType(stat, '공격력') ? getStatByType(stat, '공격력')?.value.toLocaleString() : 0}</span>
                         </div>
                     </Tooltip>
                     <Tooltip
@@ -1192,10 +1199,12 @@ function StatComponent({ info }: { info: CharacterInfo }) {
                                 )) : <></>}
                             </ul>
                         </div>}>
-                        <div role="row" className="flex min-h-11 w-full cursor-help items-center gap-2 px-1 py-2 transition-colors hover:bg-default-50 dark:hover:bg-white/[0.04]">
-                            <span aria-hidden="true" className="w-[15px] shrink-0 text-center text-sm text-emerald-600 dark:text-emerald-300">♥</span>
-                            <span role="cell" className="min-w-0 grow text-xs text-default-600 dark:text-default-400">최대 생명력</span>
-                            <span role="cell" className="shrink-0 text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{getStatByType(stat, '최대 생명력') ? getStatByType(stat, '최대 생명력')?.value.toLocaleString() : 0}</span>
+                        <div role="row" className="min-w-0 cursor-help rounded-md px-1 py-2 transition-colors hover:bg-default-50 dark:hover:bg-white/[0.04]">
+                            <div className="flex items-center gap-1.5">
+                                <span aria-hidden="true" className="shrink-0 text-center text-sm text-emerald-600 dark:text-emerald-300">♥</span>
+                                <span role="cell" className="min-w-0 text-xs text-default-600 dark:text-default-400">최대 생명력</span>
+                            </div>
+                            <span role="cell" className="mt-1 block text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">{getStatByType(stat, '최대 생명력') ? getStatByType(stat, '최대 생명력')?.value.toLocaleString() : 0}</span>
                         </div>
                     </Tooltip>
                     </div>
@@ -1234,14 +1243,14 @@ function StatComponent({ info }: { info: CharacterInfo }) {
                 <div className="mt-3 rounded-lg border border-default-200/70 bg-default-50/60 px-3 py-2.5 dark:border-white/10 dark:bg-white/[0.025]">
                     <div className="mb-2 flex items-center justify-between text-[10px] text-default-500">
                         <span>특성 분포</span>
-                        <span className="tabular-nums">합계 {getSumStat(stat).toLocaleString()}</span>
+                        <span className="tabular-nums">합계 {getSumStat(combatStats).toLocaleString()}</span>
                     </div>
                     <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-default-200 dark:bg-white/10">
                         {distributionStats.map((item, idx) => (
                             <div key={idx} className={clsx(
                                 "absolute left-0 top-0 h-full",
                                 getBackgroundColorByStat(item.type)
-                            )} style={{ width: `${Math.round(getWidthByStat(distributionStats, idx) / getSumStat(stat) * 1000) / 10}%` }}></div>
+                            )} style={{ width: `${getSumStat(combatStats) > 0 ? Math.round(getWidthByStat(distributionStats, idx) / getSumStat(combatStats) * 1000) / 10 : 0}%` }}></div>
                         ))}
                     </div>
                 </div>
@@ -1251,7 +1260,7 @@ function StatComponent({ info }: { info: CharacterInfo }) {
 }
 
 // 각인 컴포넌트
-function EngravingComponent({ info }: { info: CharacterInfo }) {
+export function EngravingComponent({ info, inAbilityGrid = false }: { info: CharacterInfo, inAbilityGrid?: boolean }) {
     const engravings = info.engravings;
     const sortedEngravings = [...engravings].sort((a, b) => b.level - a.level);
     const relicEngravingDiamondCount = sortedEngravings
@@ -1260,7 +1269,7 @@ function EngravingComponent({ info }: { info: CharacterInfo }) {
     const isMobile = useMobileQuery();
 
     return (
-        <Card radius="lg" className={clsx("mt-5", abilityCardClass)}>
+        <Card radius="lg" className={clsx(!inAbilityGrid && "mt-5", inAbilityGrid && 'h-full', abilityCardClass)}>
             <CardHeader className="px-4 py-3">
                 <div className="flex w-full items-center gap-2">
                     <p className="grow text-lg font-semibold">각인</p>
@@ -1274,7 +1283,7 @@ function EngravingComponent({ info }: { info: CharacterInfo }) {
                 <div role="table" aria-label="각인 정보" className="w-full">
                     <div role="row" className="grid grid-cols-[minmax(0,1fr)_54px_72px] items-center gap-2 border-b border-default-200/70 px-1 py-2 text-[11px] font-medium text-default-500 dark:border-white/10">
                         <span role="columnheader">각인</span>
-                        <span role="columnheader" className="text-center">스톤</span>
+                        <span role="columnheader" className="text-center">강화</span>
                         <span role="columnheader" className="text-right">활성 단계</span>
                     </div>
                     <div role="rowgroup" className="divide-y divide-default-200/70 dark:divide-white/10">
@@ -1289,10 +1298,10 @@ function EngravingComponent({ info }: { info: CharacterInfo }) {
                             <div role="row" className="grid min-h-11 cursor-help grid-cols-[minmax(0,1fr)_54px_72px] items-center gap-2 px-1 py-2 transition-colors hover:bg-default-50 dark:hover:bg-white/[0.04]">
                                 <span role="cell" className="flex min-w-0 items-center gap-2">
                                     <img src={getEngravingSrcByName(engraving.name)} alt="" className="h-6 w-6 shrink-0 rounded-md"/>
-                                    <span className={clsx("min-w-0 truncate text-xs font-semibold", getColorTextByGrade(engraving.grade))}>{engraving.name}</span>
+                                    <span className={clsx("min-w-0 truncate text-sm font-semibold", getColorTextByGrade(engraving.grade))}>{engraving.name}</span>
                                 </span>
-                                <span role="cell" className="text-center text-sm font-semibold tabular-nums text-blue-600 dark:text-blue-400">
-                                    {engraving.stoneLevel > 0 ? `Lv.${engraving.stoneLevel}` : null}
+                                <span role="cell" className="text-center">
+                                    <Chip size="sm" radius="sm" variant="flat" color={engraving.enhanceLevel === 7 ? 'warning' : (engraving.enhanceLevel ?? 0) > 0 ? 'primary' : 'default'}>Lv.{engraving.enhanceLevel ?? 0}</Chip>
                                 </span>
                                 <span role="cell" aria-label={`활성 단계 ${engraving.level}/4`} className={clsx("text-right text-xs font-semibold tracking-[0.08em]", getColorTextByGrade(engraving.grade))}>
                                     {printEngravingLevel(engraving.level)}
@@ -1308,30 +1317,30 @@ function EngravingComponent({ info }: { info: CharacterInfo }) {
 }
 
 // 아크 그리드
-function ArkGridSimple({ info }: { info: CharacterInfo }) {
+export function ArkGridSimple({ info, inAbilityGrid = false }: { info: CharacterInfo, inAbilityGrid?: boolean }) {
     const cores = info.arkgrid.cores;
 
     return (
-        <Card radius="lg" shadow="sm" className={clsx("mt-5", abilityCardClass)}>
+        <Card radius="lg" shadow="sm" className={clsx(!inAbilityGrid && "mt-5", inAbilityGrid && 'h-full', abilityCardClass)}>
             <CardHeader className="px-4 py-3 text-lg font-semibold">아크그리드</CardHeader>
             <Divider/>
             <CardBody className="px-3 pb-3 pt-3">
-                <div className="w-full flex flex-col gap-1.5">
+                <div className={clsx("w-full flex flex-col", inAbilityGrid ? "gap-1" : "gap-1.5")}>
                     {Array.from({ length: 6 }).map((_, index) => (
-                        <div key={index} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1 transition-colors hover:bg-default-100 dark:hover:bg-white/[0.05]">
-                            <div className={`w-[36px] h-[36px] p-[2px] aspect-square rounded-md ${getBackgroundByGrade(getCore(cores, index)?.grade ?? '')}`}>
+                        <div key={index} className={clsx("flex w-full items-center gap-2 rounded-lg px-1.5 transition-colors hover:bg-default-100 dark:hover:bg-white/[0.05]", inAbilityGrid ? "py-0.5" : "py-1")}>
+                            <div className={clsx("h-9 w-9 aspect-square shrink-0 rounded-md p-[2px]", getBackgroundByGrade(getCore(cores, index)?.grade ?? ''))}>
                                 {getCore(cores, index) ? (
                                     <img
                                         src={getCore(cores, index)?.icon ?? ''}
                                         alt="equip-icon"
-                                        className="w-8 h-8"/>
+                                        className="h-8 w-8"/>
                                 ) : null}
                             </div>
-                            <div className="grow">
-                                <h3 className={`${getColorTextByGrade(getCore(cores, index)?.grade ?? '')} text-md`}>{getCore(cores, index)?.name ?? '-'}</h3>
-                                <p className="fadedtext text-xs">{getCore(cores, index)?.grade ?? '-'} {getCore(cores, index) ? '아크 그리드 코어' : ''}</p>
+                            <div className="min-w-0 grow">
+                                <h3 className={clsx("truncate text-md", getColorTextByGrade(getCore(cores, index)?.grade ?? ''))}>{getCore(cores, index)?.name ?? '-'}</h3>
+                                <p className="fadedtext truncate text-xs">{getCore(cores, index)?.grade ?? '-'} {getCore(cores, index) ? '아크 그리드 코어' : ''}</p>
                             </div>
-                            <p className="text-md font-semibold text-orange-600 dark:text-orange-400">
+                            <p className="shrink-0 text-md font-semibold text-orange-600 dark:text-orange-400">
                                 {getCore(cores, index)?.point ?? 0}P
                             </p>
                         </div>

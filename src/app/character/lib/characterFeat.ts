@@ -1,698 +1,190 @@
 import { SetStateFn } from "@/utiils/utils";
 import { addToast } from "@heroui/react";
-import { load } from 'cheerio'
+import { load } from 'cheerio';
+import { decrypt } from '@/utiils/crypto';
+import type { LoginUser } from '../../store/loginSlice';
 import data from "@/data/characters/data.json";
-import { CharacterHistory, saveHistory, updateHistory } from "./history";
-import { Badge } from "../../api/administrator/badge/route";
-import { LoginUser } from "../../store/loginSlice";
-import { decrypt } from "@/utiils/crypto";
+import { saveHistory, updateHistory } from "./history";
+import type { Badge } from "../../api/administrator/badge/route";
 import { CardData, CardPiece, CardSet, CharacterInfo, Equipment, ExpeditionCharacterInfo, Gem, Stat, StoneEffect, Title } from "../model/types";
 import { getCharacterInfoByFile, toNumber } from "./characterInfo";
 import { ReactNode, createElement } from "react";
 
-const secretKey = process.env.NEXT_PUBLIC_SECRET_KEY ? process.env.NEXT_PUBLIC_SECRET_KEY : 'null';
-
 export type CharacterFile = {
-    profile: any,
-    equipment: any,
-    gem: any[] | null,
-    cards: any[] | null,
-    stats: any[] | null,
-    engraving: any[] | null,
-    arkpassive: any | null,
-    skills: any[] | null,
-    collects: any[] | null,
-    avatars: any[] | null,
-    arkGrid: any | null
-}
+    profile: any, equipment: any[], gem: any[] | null, cards: any | null,
+    stats: any[] | null, engraving: any[] | null, arkpassive: any | null,
+    skills: any[] | null, collects: any[] | null, avatars: any[] | null, arkGrid: any | null
+};
 
-const temporarySettingEngravings = new Set(["승부사", "선수필승"]);
-
-export function hasTemporaryCharacterSetting(characterInfo: CharacterInfo | null | undefined) {
-    const engravings = Array.isArray(characterInfo?.engravings) ? characterInfo.engravings : [];
-    const gems = Array.isArray(characterInfo?.gems) ? characterInfo.gems : [];
-
-    return gems.length === 0 || engravings.some(engraving => temporarySettingEngravings.has(engraving.name));
-}
-
-export type ConfirmUseCachedCharacter = () => Promise<boolean>;
-
-// 캐릭터 갱신 이벤트 함수
 export type UpdateUI = {
-    setDisable: SetStateFn<boolean>,
-    setLoadingUpdate: SetStateFn<boolean>,
-    setExpeditions: SetStateFn<ExpeditionCharacterInfo[]>,
-    setCharacterInfo: SetStateFn<CharacterInfo | null>,
-    setTitles: SetStateFn<string[]>,
-    setAttackPieces: SetStateFn<CardPiece[]>,
-    setSupportorPieces: SetStateFn<CardPiece[]>,
-    confirmUseCachedCharacter: ConfirmUseCachedCharacter
+    setDisable: SetStateFn<boolean>, setLoadingUpdate: SetStateFn<boolean>,
+    setExpeditions: SetStateFn<ExpeditionCharacterInfo[]>, setCharacterInfo: SetStateFn<CharacterInfo | null>,
+    setTitles: SetStateFn<string[]>, setAttackPieces: SetStateFn<CardPiece[]>,
+    setSupportorPieces: SetStateFn<CardPiece[]>
+};
+export type UpdatePayload = { nickname: string | null, expeditions: ExpeditionCharacterInfo[], titles: string[], attackPieces: CardPiece[], supportorPieces: CardPiece[] };
+export type LoadProfileUI = {
+    setSearched: SetStateFn<boolean>, setLoading: SetStateFn<boolean>, setNickname: SetStateFn<string>,
+    setNothing: SetStateFn<boolean>, setExpeditions: SetStateFn<ExpeditionCharacterInfo[]>,
+    setBadge: SetStateFn<boolean>, setCharacterInfo: SetStateFn<CharacterInfo | null>,
+    setTitles: SetStateFn<string[]>, setAttackPieces: SetStateFn<CardPiece[]>, setSupporterPieces: SetStateFn<CardPiece[]>
+};
+
+type Armory = Record<string, any>;
+function cacheAge(date: unknown): number {
+    const timestamp = date && typeof date === 'object' && 'seconds' in date
+        ? Number((date as { seconds: number }).seconds) * 1000
+        : new Date(date as string).getTime();
+    return Date.now() - timestamp;
 }
-export type UpdatePayload = {
-    nickname: string | null,
-    expeditions: ExpeditionCharacterInfo[],
-    titles: string[],
-    attackPieces: CardPiece[],
-    supportorPieces: CardPiece[]
+export function parseArmory(armory: Armory): CharacterInfo {
+    const profile = armory?.ArmoryProfile;
+    if (!profile?.CharacterName) throw new Error('캐릭터 프로필 정보가 없습니다.');
+    const file: CharacterFile = {
+        profile,
+        equipment: Array.isArray(armory.ArmoryEquipment) ? armory.ArmoryEquipment : [],
+        gem: Array.isArray(armory.ArmoryGem?.Gems) ? armory.ArmoryGem.Gems : null,
+        cards: armory.ArmoryCard ?? null,
+        stats: Array.isArray(profile.Stats) ? profile.Stats : [],
+        engraving: Array.isArray(armory.ArmoryEngraving?.Effects) ? armory.ArmoryEngraving.Effects : Array.isArray(armory.ArmoryEngraving?.ArkPassiveEffects) ? armory.ArmoryEngraving.ArkPassiveEffects : [],
+        arkpassive: armory.ArkPassive ?? null,
+        skills: Array.isArray(armory.ArmorySkills) ? armory.ArmorySkills : [],
+        collects: Array.isArray(armory.Collectibles) ? armory.Collectibles : [],
+        avatars: Array.isArray(armory.ArmoryAvatars) ? armory.ArmoryAvatars : [],
+        arkGrid: armory.ArkGrid ?? null
+    };
+    return getCharacterInfoByFile(file, toNumber(profile.CombatPower));
 }
+
+async function fetchLostark(nickname: string, code: number): Promise<any> {
+    const stored = sessionStorage.getItem('user');
+    const user: LoginUser | null = stored ? JSON.parse(stored) : null;
+    const key = user?.apiKey ? decrypt(user.apiKey, process.env.NEXT_PUBLIC_SECRET_KEY ?? 'null') : null;
+    const response = await fetch('/api/lostark', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: nickname, code, ...(key ? { key } : {}) })
+    });
+    if (!response.ok) throw new Error('로스트아크 API에서 캐릭터 정보를 불러오지 못했습니다.');
+    return response.json();
+}
+
+async function fetchExpeditions(nickname: string): Promise<ExpeditionCharacterInfo[]> {
+    try {
+        const siblings = await fetchLostark(nickname, 0);
+        return (Array.isArray(siblings) ? siblings : []).map((item: any) => ({
+            nickname: item.CharacterName ?? '', job: item.CharacterClassName ?? '', server: item.ServerName ?? '',
+            level: toNumber(item.ItemAvgLevel), combatPower: 0, type: 'attack'
+        })).sort((a: ExpeditionCharacterInfo, b: ExpeditionCharacterInfo) => b.level - a.level);
+    } catch { return []; }
+}
+
+async function loadArmory(nickname: string, forceRefresh: boolean) {
+    if (!forceRefresh) {
+        try {
+            const response = await fetch(`/api/characters?nickname=${encodeURIComponent(nickname)}`);
+            if (response.ok) {
+                const cached = await response.json();
+                const age = cacheAge(cached.date);
+                if (cached.armory?.ArmoryProfile && Number.isFinite(age) && age >= 0 && age < 3 * 24 * 60 * 60 * 1000) {
+                    parseArmory(cached.armory);
+                    return { armory: cached.armory as Armory, expeditions: Array.isArray(cached.expeditions) ? cached.expeditions as ExpeditionCharacterInfo[] : [] };
+                }
+            }
+        } catch { /* 캐시 조회 실패 시 API에서 갱신합니다. */ }
+    }
+    const armory = await fetchLostark(nickname, 5) as Armory;
+    const characterInfo = parseArmory(armory);
+    const expeditions = await fetchExpeditions(nickname);
+    const profile = armory.ArmoryProfile;
+    const currentCharacterIndex = expeditions.findIndex(item => item.nickname === nickname);
+    const currentCharacter: ExpeditionCharacterInfo = {
+        nickname: profile?.CharacterName ?? nickname,
+        job: profile?.CharacterClassName ?? characterInfo.profile.className,
+        server: profile?.ServerName ?? characterInfo.profile.server,
+        level: toNumber(profile?.ItemAvgLevel),
+        combatPower: toNumber(profile?.CombatPower),
+        type: characterInfo.profile.characterType === 'supportor' ? 'supportor' : 'attack'
+    };
+    if (currentCharacterIndex >= 0) {
+        expeditions[currentCharacterIndex] = currentCharacter;
+        expeditions.sort((a, b) => b.level - a.level);
+    } else if (profile?.CharacterName) {
+        expeditions.push(currentCharacter);
+        expeditions.sort((a, b) => b.level - a.level);
+    }
+    try {
+        const save = await fetch('/api/characters', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nickname, armory, expeditions })
+        });
+        if (!save.ok) throw new Error('캐시 저장 실패');
+        const saved = await save.json();
+        if (Array.isArray(saved.expeditions)) {
+            return { armory, expeditions: saved.expeditions as ExpeditionCharacterInfo[] };
+        }
+    } catch {
+        addToast({ title: '캐릭터 저장 실패', description: '최신 정보는 표시되지만 캐시에 저장하지 못했습니다.', color: 'warning' });
+    }
+    return { armory, expeditions };
+}
+
+function recordHistory(nickname: string, info: CharacterInfo, refresh: boolean) {
+    const history = { nickname, job: info.profile.className, level: info.profile.itemLevel, server: info.profile.server, date: new Date() };
+    if (refresh) updateHistory(history);
+    else saveHistory(history);
+}
+
 export function useClickUpdate(ui: UpdateUI, payload: UpdatePayload) {
     return async () => {
-        const userStr = sessionStorage.getItem('user');
-        const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
-        const decryptedApiKey = storedUser?.apiKey ? decrypt(storedUser.apiKey, secretKey) : null;
-        let isSuccess = false;
-        
-        if (payload.nickname) {
-            ui.setLoadingUpdate(true);
-            const cachedRes = await fetch(`/api/characters?nickname=${payload.nickname}`);
-            if (!cachedRes.ok && cachedRes.status !== 401) {
-                addToast({
-                    title: "불러오기 오류",
-                    description: `데이터베이스에 저장된 캐릭터 정보를 확인하지 못했습니다.`,
-                    color: "danger"
-                });
-                ui.setLoadingUpdate(false);
-                return false;
-            }
-            const cachedData = cachedRes.ok ? await cachedRes.json() : null;
-            const cachedCharacter: CharacterInfo | null = cachedData?.character ?? null;
-            const lostarkRes = await fetch(`/api/lostark?value=${payload.nickname}&code=5&key=${decryptedApiKey}`);
-            if (!lostarkRes.ok) {
-                addToast({
-                    title: "불러오기 오류",
-                    description: `입력한 캐릭터가 존재하지 않거나 로스트아크 점검 시간 등의 이유로 데이터를 불러오지 못했습니다.`,
-                    color: "danger"
-                });
-            } else {
-                const data = await lostarkRes.json();
-                if (data) {
-                    const expeditionRes = await fetch(`/api/lostark?value=${payload.nickname}&code=0&key=${decryptedApiKey}`);
-                    if (!expeditionRes.ok) {
-                        addToast({
-                            title: "불러오기 오류",
-                            description: `입력한 캐릭터가 존재하지 않거나 로스트아크 점검 시간 등의 이유로 데이터를 불러오지 못했습니다.`,
-                            color: "danger"
-                        });
-                    } else {
-                        const expeditionData = await expeditionRes.json();
-                        let newExpeditions: ExpeditionCharacterInfo[] = [];
-                        for (const item of expeditionData) {
-                            const newCharacterInfo: ExpeditionCharacterInfo = {
-                                nickname: item.CharacterName,
-                                job: item.CharacterClassName,
-                                server: item.ServerName,
-                                level: Number(item.ItemAvgLevel.replaceAll(',', '')),
-                                combatPower: 0,
-                                type: 'attack'
-                            }
-                            newExpeditions.push(newCharacterInfo);
-                        }
-                        newExpeditions = newExpeditions.sort((a, b) => b.level - a.level);
-                        const file: CharacterFile = {
-                            profile: data.ArmoryProfile,
-                            equipment: data.ArmoryEquipment,
-                            gem: data.ArmoryGem?.Gems ?? null,
-                            cards: data.ArmoryCard,
-                            stats: data.ArmoryProfile.Stats,
-                            engraving: data.ArmoryEngraving ? data.ArmoryEngraving.ArkPassiveEffects : null,
-                            arkpassive: data.ArkPassive,
-                            skills: data.ArmorySkills,
-                            collects: data.Collectibles,
-                            avatars: data.ArmoryAvatars,
-                            arkGrid: data.ArkGrid
-                        }
-                        const combatPower = toNumber(file.profile.CombatPower);
-                        const characterType = getCharacterType(file.arkpassive);
-                        const title = getParsedText(file.profile.Title);
-                        const baseTitles: string[] = Array.isArray(cachedData?.titles) ? cachedData.titles : payload.titles;
-                        const baseExpeditions: ExpeditionCharacterInfo[] = Array.isArray(cachedData?.expeditions) ? cachedData.expeditions : payload.expeditions;
-                        const baseAttackPieces: CardPiece[] = Array.isArray(cachedData?.attackPieces) ? cachedData.attackPieces : payload.attackPieces;
-                        const baseSupportorPieces: CardPiece[] = Array.isArray(cachedData?.supportorPieces) ? cachedData.supportorPieces : payload.supportorPieces;
-                        const cloneTitles = structuredClone(baseTitles);
-                        if (isRareTitle(title) && !baseTitles.includes(title)) {
-                            cloneTitles.push(title);
-                        }
-                        newExpeditions = mergeExpeditionCharacters(
-                            newExpeditions,
-                            baseExpeditions,
-                            payload.nickname,
-                            combatPower,
-                            characterType
-                        );
-                        
-                        const info = getCharacterInfoByFile(file, combatPower);
-                        const cloneAttackPieces = syncCardPieces(
-                            'attack',
-                            Array.isArray(baseAttackPieces) ? baseAttackPieces : [],
-                            info.profile.characterType === 'attack' ? info.card.sets : [],
-                            info.profile.characterType === 'attack' ? info.card.cards : []
-                        );
-                        const cloneSupportorPieces = syncCardPieces(
-                            'supportor',
-                            Array.isArray(baseSupportorPieces) ? baseSupportorPieces : [],
-                            info.profile.characterType === 'supportor' ? info.card.sets : [],
-                            info.profile.characterType === 'supportor' ? info.card.cards : []
-                        );
-                        const shouldConfirmCachedCharacter = cachedCharacter !== null
-                            && !hasTemporaryCharacterSetting(cachedCharacter)
-                            && hasTemporaryCharacterSetting(info);
-
-                        if (shouldConfirmCachedCharacter) {
-                            const useCachedCharacter = await ui.confirmUseCachedCharacter();
-                            if (useCachedCharacter) {
-                                const cachedAttackPieces = syncCardPieces(
-                                    'attack',
-                                    baseAttackPieces,
-                                    cachedCharacter.profile.characterType === 'attack' ? cachedCharacter.card?.sets ?? [] : [],
-                                    cachedCharacter.profile.characterType === 'attack' ? cachedCharacter.card?.cards ?? [] : []
-                                );
-                                const cachedSupportorPieces = syncCardPieces(
-                                    'supportor',
-                                    baseSupportorPieces,
-                                    cachedCharacter.profile.characterType === 'supportor' ? cachedCharacter.card?.sets ?? [] : [],
-                                    cachedCharacter.profile.characterType === 'supportor' ? cachedCharacter.card?.cards ?? [] : []
-                                );
-                                const history: CharacterHistory = {
-                                    nickname: payload.nickname,
-                                    job: cachedCharacter.profile.className,
-                                    level: cachedCharacter.profile.itemLevel,
-                                    server: cachedCharacter.profile.server,
-                                    date: new Date()
-                                }
-                                updateHistory(history);
-                                ui.setExpeditions(baseExpeditions);
-                                ui.setTitles(baseTitles);
-                                ui.setCharacterInfo(cachedCharacter);
-                                ui.setAttackPieces(cachedAttackPieces);
-                                ui.setSupportorPieces(cachedSupportorPieces);
-                                addToast({
-                                    title: "불러오기 완료",
-                                    description: `데이터베이스에 저장된 캐릭터 정보를 불러왔습니다.`,
-                                    color: "success"
-                                });
-                            } else {
-                                const history: CharacterHistory = {
-                                    nickname: payload.nickname,
-                                    job: info.profile.className,
-                                    level: info.profile.itemLevel,
-                                    server: info.profile.server,
-                                    date: new Date()
-                                }
-                                updateHistory(history);
-                                ui.setExpeditions(newExpeditions);
-                                ui.setTitles(cloneTitles);
-                                ui.setCharacterInfo(info);
-                                ui.setAttackPieces(cloneAttackPieces);
-                                ui.setSupportorPieces(cloneSupportorPieces);
-                                addToast({
-                                    title: "정보 확인",
-                                    description: `API에서 불러온 정보는 데이터베이스에 저장하지 않았습니다.`,
-                                    color: "warning"
-                                });
-                            }
-                        } else {
-                            ui.setAttackPieces(cloneAttackPieces);
-                            ui.setSupportorPieces(cloneSupportorPieces);
-                            const inputRes = await fetch('/api/characters', {
-                                method: 'POST',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    nickname: payload.nickname,
-                                    characterInfo: info,
-                                    expeditions: newExpeditions,
-                                    titles: cloneTitles,
-                                    attackPieces: cloneAttackPieces,
-                                    supportorPieces: cloneSupportorPieces
-                                })
-                            });
-                            if (inputRes.ok) {
-                                const today = new Date();
-                                const history: CharacterHistory = {
-                                    nickname: payload.nickname,
-                                    job: info.profile.className,
-                                    level: info.profile.itemLevel,
-                                    server: info.profile.server,
-                                    date: today
-                                }
-                                updateHistory(history);
-                                ui.setExpeditions(newExpeditions);
-                                ui.setTitles(cloneTitles);
-                                ui.setCharacterInfo(info);
-                                isSuccess = true;
-                                addToast({
-                                    title: "갱신 완료",
-                                    description: `캐릭터 정보를 갱신하였습니다.`,
-                                    color: "success"
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-            const cooldownMS = decryptedApiKey ? 10 * 1000 : 1 * 60 * 1000;
-            const cooldownEnd = Date.now() + cooldownMS;
-            localStorage.setItem("refreshCooldownTime", cooldownEnd.toString());
-            ui.setDisable(true);
-            ui.setLoadingUpdate(false);
-            setTimeout(() => {
-                ui.setDisable(false);
-            }, cooldownMS);
-        }
-        return isSuccess;
-    }
-}
-
-// 캐릭터 검색 함수
-export function handleSearch(
-    searchValue: string,
-    setSearched: SetStateFn<boolean>,
-    setLoading: SetStateFn<boolean>,
-    setNickname: SetStateFn<string>
-) {
-    const params = new URLSearchParams(window.location.search);
-    params.set("nickname", searchValue);
-    const newUrl = `${window.location.pathname}?${params.toString()}`;
-    window.history.pushState({}, "", newUrl);
-    setNickname(searchValue);
-    setSearched(true);
-    setLoading(true);
-}
-
-// 캐릭터 데이터 로스트아크 API로부터 받아오는 함수
-export type LoadProfileUI = {
-    setSearched: SetStateFn<boolean>,
-    setLoading: SetStateFn<boolean>,
-    setNickname: SetStateFn<string>,
-    setNothing: SetStateFn<boolean>,
-    setExpeditions: SetStateFn<ExpeditionCharacterInfo[]>,
-    setBadge: SetStateFn<boolean>,
-    setCharacterInfo: SetStateFn<CharacterInfo | null>,
-    setTitles: SetStateFn<string[]>,
-    setAttackPieces: SetStateFn<CardPiece[]>,
-    setSupporterPieces: SetStateFn<CardPiece[]>,
-    confirmUseCachedCharacter: ConfirmUseCachedCharacter
-}
-export async function loadProfile(
-    nickname: string,
-    ui: LoadProfileUI
-) {
-    const applyCachedCharacter = async (
-        cachedCharacter: CharacterInfo,
-        cachedTitles: string[],
-        cachedExpeditions: ExpeditionCharacterInfo[],
-        cachedAttackPieces: CardPiece[],
-        cachedSupportorPieces: CardPiece[],
-        originalAttackPieces: CardPiece[],
-        originalSupportorPieces: CardPiece[]
-    ) => {
-        const today = new Date();
-        const history: CharacterHistory = {
-            nickname: nickname,
-            job: cachedCharacter.profile.className,
-            level: cachedCharacter.profile.itemLevel,
-            server: cachedCharacter.profile.server,
-            date: today
-        }
-        ui.setCharacterInfo(cachedCharacter);
-        ui.setAttackPieces(cachedAttackPieces);
-        ui.setSupporterPieces(cachedSupportorPieces);
-        ui.setTitles(cachedTitles);
-
-        const isAttackPiecesChanged = !isSameCardPieces(cachedAttackPieces, originalAttackPieces);
-        const isSupportorPiecesChanged = !isSameCardPieces(cachedSupportorPieces, originalSupportorPieces);
-        if (isAttackPiecesChanged || isSupportorPiecesChanged) {
-            await fetch('/api/characters', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    nickname: nickname,
-                    characterInfo: cachedCharacter,
-                    expeditions: cachedExpeditions,
-                    titles: cachedTitles,
-                    attackPieces: cachedAttackPieces,
-                    supportorPieces: cachedSupportorPieces
-                })
-            });
-        }
-
-        saveHistory(history);
-        ui.setExpeditions(cachedExpeditions);
-        ui.setLoading(false);
-        ui.setNothing(false);
-    };
-
-    const badgeRes = await fetch('/api/administrator/badge');
-    if (badgeRes.ok) {
-        const badges: Badge[] = await badgeRes.json();
-        const findIndex = badges.findIndex(badge => badge.nickname === nickname);
-        if (findIndex !== -1) {
-            ui.setBadge(true);
-        } else {
-            ui.setBadge(false);
-        }
-    }
-
-    const res = await fetch(`/api/characters?nickname=${nickname}`);
-    let isPassed = false;
-    let titles: string[] = [];
-    let loadedExpeditions: ExpeditionCharacterInfo[] = [];
-    let cachedCharacter: CharacterInfo | null = null;
-    let originalAttackPieces: CardPiece[] = [];
-    let originalSupportorPieces: CardPiece[] = [];
-    
-    let attackPieces: CardPiece[] = createCardPieces('attack');
-    let supportorPieces: CardPiece[] = createCardPieces('supportor');
-
-    if (res.ok) {
-        const data = await res.json();
-        titles = Array.isArray(data.titles) ? data.titles : [];
-        loadedExpeditions = Array.isArray(data.expeditions) ? data.expeditions : [];
-        cachedCharacter = data.character ?? null;
-        originalAttackPieces = Array.isArray(data.attackPieces) ? data.attackPieces : [];
-        originalSupportorPieces = Array.isArray(data.supportorPieces) ? data.supportorPieces : [];
-        attackPieces = syncCardPieces(
-            'attack',
-            originalAttackPieces,
-            data.character?.profile?.characterType === 'attack' ? data.character.card?.sets ?? [] : [],
-            data.character?.profile?.characterType === 'attack' ? data.character.card?.cards ?? [] : []
-        );
-        supportorPieces = syncCardPieces(
-            'supportor',
-            originalSupportorPieces,
-            data.character?.profile?.characterType === 'supportor' ? data.character.card?.sets ?? [] : [],
-            data.character?.profile?.characterType === 'supportor' ? data.character.card?.cards ?? [] : []
-        );
-        if (data.date && data.character) {
-            const basedDate = new Date(data.date.seconds * 1000 + data.date.nanoseconds / 1_000_000);
-            const threeDaysInMs = 3 * 24 * 60 * 60 * 1000;
-            const now = new Date();
-            const hasPassed3Days = (now.getTime() - basedDate.getTime()) >= threeDaysInMs;
-
-            if (!hasPassed3Days) {
-                await applyCachedCharacter(
-                    data.character,
-                    data.titles,
-                    loadedExpeditions,
-                    attackPieces,
-                    supportorPieces,
-                    originalAttackPieces,
-                    originalSupportorPieces
-                );
-                return;
-            } else {
-                isPassed = true;
-            }
-        } else {
-            isPassed = true;
-        }
-    }
-
-    const userStr = sessionStorage.getItem('user');
-    const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
-    const decryptedApiKey = storedUser?.apiKey ? decrypt(storedUser.apiKey, secretKey) : null;
-
-    if (res.status === 401 || isPassed) {
-        const lostarkRes = await fetch(`/api/lostark?value=${nickname}&code=5&key=${decryptedApiKey}`);
-        if (!lostarkRes.ok) {
-            if (cachedCharacter) {
-                await applyCachedCharacter(
-                    cachedCharacter,
-                    titles,
-                    loadedExpeditions,
-                    attackPieces,
-                    supportorPieces,
-                    originalAttackPieces,
-                    originalSupportorPieces
-                );
-                return;
-            }
-            addToast({
-                title: "불러오기 오류",
-                description: `입력한 캐릭터가 존재하지 않거나 로스트아크 점검 시간 등의 이유로 데이터를 불러오지 못했습니다.`,
-                color: "danger"
-            });
-            ui.setNickname('');
-            ui.setSearched(false);
-            ui.setLoading(false);
-            return;
-        }
-        const data = await lostarkRes.json();
-        if (data) {
-            const expeditionRes = await fetch(`/api/lostark?value=${nickname}&code=0&key=${decryptedApiKey}`);
-            if (!expeditionRes.ok) {
-                if (cachedCharacter) {
-                    await applyCachedCharacter(
-                        cachedCharacter,
-                        titles,
-                        loadedExpeditions,
-                        attackPieces,
-                        supportorPieces,
-                        originalAttackPieces,
-                        originalSupportorPieces
-                    );
-                    return;
-                }
-                addToast({
-                    title: "불러오기 오류",
-                    description: `입력한 캐릭터가 존재하지 않거나 로스트아크 점검 시간 등의 이유로 데이터를 불러오지 못했습니다.`,
-                    color: "danger"
-                });
-                ui.setNickname('');
-                ui.setSearched(false);
-                ui.setLoading(false);
-                return;
-            }
-            const expeditionData = await expeditionRes.json();
-            let newExpeditions: ExpeditionCharacterInfo[] = [];
-            for (const item of expeditionData) {
-                const newCharacterInfo: ExpeditionCharacterInfo = {
-                    nickname: item.CharacterName,
-                    job: item.CharacterClassName,
-                    server: item.ServerName,
-                    level: Number(item.ItemAvgLevel.replaceAll(',', '')),
-                    combatPower: 0,
-                    type: 'attack'
-                }
-                newExpeditions.push(newCharacterInfo);
-            }
-            newExpeditions = newExpeditions.sort((a, b) => b.level - a.level);
-            const file: CharacterFile = {
-                profile: data.ArmoryProfile,
-                equipment: data.ArmoryEquipment,
-                gem: data.ArmoryGem?.Gems ?? null,
-                cards: data.ArmoryCard,
-                stats: data.ArmoryProfile.Stats,
-                engraving: data.ArmoryEngraving ? data.ArmoryEngraving.ArkPassiveEffects : null,
-                arkpassive: data.ArkPassive,
-                skills: data.ArmorySkills,
-                collects: data.Collectibles,
-                avatars: data.ArmoryAvatars,
-                arkGrid: data.ArkGrid
-            }
-            const combatPower = toNumber(file.profile.CombatPower);
-            const characterType = getCharacterType(file.arkpassive);
-            const title = getParsedText(file.profile.Title);
-            const apiTitles = structuredClone(titles);
-            if (isRareTitle(title) && !apiTitles.includes(title)) {
-                apiTitles.push(title);
-            }
-            newExpeditions = mergeExpeditionCharacters(
-                newExpeditions,
-                loadedExpeditions,
-                nickname,
-                combatPower,
-                characterType
-            );
-            const info = getCharacterInfoByFile(file, combatPower);
-            const normalCachedCharacter = cachedCharacter !== null
-                && !hasTemporaryCharacterSetting(cachedCharacter)
-                ? cachedCharacter
-                : null;
-            const shouldConfirmCachedCharacter = normalCachedCharacter !== null
-                && hasTemporaryCharacterSetting(info);
-
-            if (shouldConfirmCachedCharacter) {
-                const useCachedCharacter = await ui.confirmUseCachedCharacter();
-                if (useCachedCharacter) {
-                    await applyCachedCharacter(
-                        normalCachedCharacter,
-                        titles,
-                        loadedExpeditions,
-                        attackPieces,
-                        supportorPieces,
-                        originalAttackPieces,
-                        originalSupportorPieces
-                    );
-                    return;
-                }
-            }
-
-            attackPieces = syncCardPieces(
-                'attack',
-                attackPieces,
-                info.profile.characterType === 'attack' ? info.card.sets : [],
-                info.profile.characterType === 'attack' ? info.card.cards : []
-            );
-            supportorPieces = syncCardPieces(
-                'supportor',
-                supportorPieces,
-                info.profile.characterType === 'supportor' ? info.card.sets : [],
-                info.profile.characterType === 'supportor' ? info.card.cards : []
-            );
-            ui.setNothing(false);
-            ui.setTitles(apiTitles);
-            ui.setExpeditions(newExpeditions);
+        if (!payload.nickname) return false;
+        ui.setLoadingUpdate(true);
+        try {
+            const { armory, expeditions } = await loadArmory(payload.nickname, true);
+            const info = parseArmory(armory);
             ui.setCharacterInfo(info);
-            ui.setAttackPieces(attackPieces);
-            ui.setSupporterPieces(supportorPieces);
+            ui.setExpeditions(expeditions);
+            recordHistory(payload.nickname, info, true);
+            addToast({ title: '갱신 완료', description: '캐릭터 정보를 갱신했습니다.', color: 'success' });
+            return true;
+        } catch (error) {
+            addToast({ title: '갱신 오류', description: error instanceof Error ? error.message : '캐릭터를 불러오지 못했습니다.', color: 'danger' });
+            return false;
+        } finally { ui.setLoadingUpdate(false); }
+    };
+}
 
-            if (shouldConfirmCachedCharacter) {
-                const history: CharacterHistory = {
-                    nickname: nickname,
-                    job: info.profile.className,
-                    level: info.profile.itemLevel,
-                    server: info.profile.server,
-                    date: new Date()
-                }
-                saveHistory(history);
-                ui.setLoading(false);
-                return;
+export function handleSearch(searchValue: string, setSearched: SetStateFn<boolean>, setLoading: SetStateFn<boolean>, setNickname: SetStateFn<string>) {
+    const params = new URLSearchParams(window.location.search);
+    params.set('nickname', searchValue);
+    window.history.pushState({}, '', `${window.location.pathname}?${params.toString()}`);
+    setNickname(searchValue); setSearched(true); setLoading(true);
+}
+
+export async function loadProfile(nickname: string, ui: LoadProfileUI) {
+    ui.setLoading(true);
+    ui.setBadge(false);
+    try {
+        const { armory, expeditions } = await loadArmory(nickname, false);
+        const info = parseArmory(armory);
+        try {
+            const badgeRes = await fetch('/api/administrator/badge');
+            if (badgeRes.ok) {
+                const badges: Badge[] = await badgeRes.json();
+                ui.setBadge(badges.some(badge => badge.nickname === nickname));
             }
-
-            const inputRes = await fetch('/api/characters', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    nickname: nickname,
-                    characterInfo: info,
-                    expeditions: newExpeditions,
-                    titles: apiTitles,
-                    attackPieces: attackPieces,
-                    supportorPieces: supportorPieces
-                })
-            });
-            if (inputRes.ok) {
-                const today = new Date();
-                const history: CharacterHistory = {
-                    nickname: nickname,
-                    job: info.profile.className,
-                    level: info.profile.itemLevel,
-                    server: info.profile.server,
-                    date: today
-                }
-                saveHistory(history);
-                ui.setLoading(false);
-                return;
-            }
-        }
-    }
-    ui.setLoading(false);
-    ui.setNothing(true);
-    addToast({
-        title: "불러오기 오류",
-        description: `입력한 캐릭터가 존재하지 않거나 로스트아크 점검 시간 등의 이유로 데이터를 불러오지 못했습니다.`,
-        color: "danger"
-    });
+        } catch { /* 후원자 정보 조회 실패 시 기본 닉네임을 표시합니다. */ }
+        ui.setExpeditions(expeditions);
+        ui.setCharacterInfo(info);
+        ui.setNothing(false);
+        ui.setSearched(true);
+        recordHistory(nickname, info, false);
+    } catch (error) {
+        ui.setCharacterInfo(null);
+        ui.setNothing(true);
+        addToast({ title: '조회 오류', description: error instanceof Error ? error.message : '캐릭터를 불러오지 못했습니다.', color: 'danger' });
+    } finally { ui.setLoading(false); }
 }
-
-function mergeExpeditionCharacters(
-    apiExpeditions: ExpeditionCharacterInfo[],
-    cachedExpeditions: ExpeditionCharacterInfo[],
-    currentNickname: string,
-    currentCombatPower: number,
-    currentType: string
-) {
-    const cachedByNickname = new Map(
-        cachedExpeditions.map(character => [character.nickname, character])
-    );
-
-    return apiExpeditions.map(character => {
-        if (character.nickname === currentNickname) {
-            return {
-                ...character,
-                combatPower: currentCombatPower,
-                type: currentType
-            };
-        }
-
-        const cachedCharacter = cachedByNickname.get(character.nickname);
-        if (!cachedCharacter) return character;
-
-        return {
-            ...character,
-            combatPower: typeof cachedCharacter.combatPower === 'number'
-                ? cachedCharacter.combatPower
-                : character.combatPower,
-            type: cachedCharacter.type || character.type
-        };
-    });
-}
-
-// 카드 값 저장
-function syncCardPieces(
-    type: string,
-    savedPieces: CardPiece[],
-    cardSets: CardSet[],
-    cards: CardData[]
-): CardPiece[] {
-    const syncedPieces = createCardPieces(type).map((piece) => {
-        const savedPiece = savedPieces.find((saved) => saved.name === piece.name);
-        return savedPiece ? { ...piece, pieces: savedPiece.pieces } : piece;
-    });
-
-    cardSets.forEach((sets) => {
-        const setsName = getCardPieceSimpleName(type, sets.name);
-        if (!setsName) return;
-
-        const findIndex = syncedPieces.findIndex((piece) => piece.name === setsName);
-        if (findIndex > -1) {
-            syncedPieces[findIndex].pieces = getCardGems(sets, cards);
-        }
-    });
-
-    return syncedPieces;
-}
-
-function isSameCardPieces(first: CardPiece[], second: CardPiece[]): boolean {
-    if (first.length !== second.length) {
-        return false;
-    }
-
-    return first.every((piece, index) => {
-        const comparePiece = second[index];
-        return comparePiece && piece.name === comparePiece.name && piece.pieces === comparePiece.pieces;
-    });
-}
-
-function getCardPieceSimpleName(type: string, setName: string): string | null {
-    if (type === 'attack') {
-        return data.cardPieces.attack.find((piece) => piece.name === setName)?.simeple ?? null;
-    }
-
-    return data.cardPieces.supportor.find((piece) => piece.name === setName)?.simeple ?? null;
-}
-
-// 기본 카드 세트 생성 함수
-function createCardPieces(type: string): CardPiece[] {
-    const pieces: CardPiece[] = [];
-    if (type === 'attack') {
-        data.cardPieces.attack.forEach(piece => {
-            pieces.push({ name: piece.simeple, pieces: 0 });
-        });
-    } else {
-        data.cardPieces.supportor.forEach(piece => {
-            pieces.push({ name: piece.simeple, pieces: 0 });
-        });
-    }
-    return pieces;
-}
-
-// 해당 칭호가 희귀칭호인지 아닌지 파악하는 함수
-function isRareTitle(title: string): boolean {
-    return data.titles?.some(t => t.title === title);
-}
-
-// 칭호 이름으로 칭호 데이터 가져오기
 export function getTitleData(title: string): Title | undefined {
     return data.titles?.find(t => t.title === title);
 }
@@ -923,8 +415,8 @@ export function getGemByIndex(gems: Gem[], index: number): Gem | null {
 // 보석 이름 간략히 조절
 export function getGemSimpleTailName(gem: Gem | null): string {
     if (gem) {
-        const name = gem.name;
-        const tail = name.split('레벨 ')[1].replaceAll('의 보석', '').replaceAll(' (귀속)', '');
+        const name = typeof gem.name === 'string' ? gem.name : '';
+        const tail = (name.split('레벨 ')[1] ?? name).replaceAll('의 보석', '').replaceAll(' (귀속)', '');
         return tail;
     }
     return '';
@@ -1091,6 +583,8 @@ export function getBackgroundColorByStat(type: string): string {
             return 'bg-yellow-500';
         case '인내':
             return 'bg-green-500';
+        case '기량':
+            return 'bg-green-500';
     }
     return 'bg-black';
 }
@@ -1109,6 +603,8 @@ export function getTextColorByStat(type: string): string {
         case '숙련':
             return 'text-yellow-500';
         case '인내':
+            return 'text-green-500';
+        case '기량':
             return 'text-green-500';
     }
     return 'bg-black';
@@ -1149,10 +645,13 @@ export function getColorByType(type: string): string {
 // 아크패시브 전투력 관련 딜러인지 폿인지 여부 가져오기
 export function getCharacterType(arkpassive: any | null): string {
     if (arkpassive) {
-        const dataEffects = arkpassive.Effects;
+        if (typeof arkpassive.Title === 'string' && data.arkType.includes(arkpassive.Title)) {
+            return 'supportor';
+        }
+        const dataEffects = Array.isArray(arkpassive.Effects) ? arkpassive.Effects : [];
         for (const effect of dataEffects) {
             const description = getParsedText(effect.Description);
-            const name = description.split('티어 ')[1].split(' Lv.')[0];
+            const name = (description.split('티어 ')[1] ?? '').split(' Lv.')[0];
             if (effect.Name === '깨달음') {
                 if (data.arkType.includes(name)) {
                     return "supportor";

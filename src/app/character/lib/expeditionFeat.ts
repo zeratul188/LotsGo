@@ -23,31 +23,25 @@ export function getServerNames(expeditions: ExpeditionCharacterInfo[]) {
     return servers;
 }
 
-// 레벨에 맞는 배경 색상 가져오기
-export function getBgColorByLevels(level: number): string {
+// 전투력 구간에 맞는 배경 색상 가져오기
+export function getBgColorByLevels(combatPower: number): string {
     for (const item of data.levels) {
-        if (level >= item.level) {
+        if (combatPower >= item.level) {
             return item.bg;
         }
     }
     return '';
 }
 
-// 해당 레벨 이상 캐릭터 수 반환 함수
-export function getCountByLevel(level: number, undoLevel: number, expeditions: ExpeditionCharacterInfo[]) {
-    let sum = 0;
-    for (const character of expeditions) {
-        if (character.level >= level && character.level < undoLevel) {
-            sum++;
-        }
-    }
-    return sum;
+// 해당 전투력 구간 캐릭터 수 반환 함수
+export function getCountByLevel(combatPower: number, undoCombatPower: number, expeditions: ExpeditionCharacterInfo[]) {
+    return expeditions.filter((character) => character.combatPower >= combatPower && character.combatPower < undoCombatPower).length;
 }
 
-// 해당 레벨에 맞는 색 반환 함수
-export function getBorderColorByLevel(level: number): string {
+// 해당 전투력에 맞는 색 반환 함수
+export function getBorderColorByLevel(combatPower: number): string {
     for (const item of data.levels) {
-        if (level >= item.level) {
+        if (combatPower >= item.level) {
             return item.border;
         }
     }

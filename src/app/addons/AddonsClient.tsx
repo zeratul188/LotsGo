@@ -19,11 +19,6 @@ const tabs = [
         path: '/addons/gems'
     },
     {
-        key: 'honing',
-        label: '재련 최적화',
-        path: '/addons/honing'
-    },
-    {
         key: 'bus',
         label: '버스 계산기',
         path: '/addons/bus'

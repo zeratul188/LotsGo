@@ -17,11 +17,29 @@ export type CharacterInfo = {
 // 장비 영역
 export type EquipInfo = {
     equipments: Equipment[],
+    abilityItems?: AbilityItem[],
     accessories: Accessory[],
     arm: Arm | null,
     stone: Stone | null,
     orb: Orb | null
 }
+
+export type AbilityItem = {
+    slot: string,
+    icon: string,
+    name: string,
+    grade: string,
+    itemLevel: number | null,
+    honingLevel: number | null,
+    refinementStage?: number,
+    refinementEffects: string[],
+    magicEffects: string[],
+    magicInfusionStage?: string,
+    refinementEffectColors?: (AbilityEffectColor | null)[],
+    magicEffectColors?: (AbilityEffectColor | null)[]
+}
+
+export type AbilityEffectColor = 'white' | 'green' | 'blue' | 'purple' | 'orange';
 
 // 캐릭터 Profile 정보
 export type Profile = {
@@ -102,6 +120,7 @@ export type Orb = {
 // 보석 정보
 export type Gem = {
     slot: number,
+    slotType?: 'damage' | 'haste',
     name: string,
     icon: string,
     level: number,
@@ -148,7 +167,8 @@ export type Engraving = {
     description: string,
     grade: string,
     level: number,
-    stoneLevel : number
+    stoneLevel : number,
+    enhanceLevel?: number
 }
 
 // 아크패시브
@@ -156,7 +176,19 @@ export type ArkpassiveInfo = {
     points: ArkpassivePoint[],
     evolution: ArkpassiveItem[],
     enlightenment: ArkpassiveItem[],
-    jump: ArkpassiveItem[]
+    jump: ArkpassiveItem[],
+    styles?: ArkpassiveStyle[],
+    combatStats?: ArkpassiveCombatStat[]
+}
+export type ArkpassiveStyle = {
+    name: string,
+    icon: string,
+    isLearned: boolean
+}
+export type ArkpassiveCombatStat = {
+    type: string,
+    icon: string,
+    point: number
 }
 export type ArkpassivePoint = {
     type: string,
@@ -187,7 +219,6 @@ export type Skill = {
     power: string, // 무력 수치
     destroy: number, // 파괴 수치
     tripods: Tripod[],
-    rune: Rune | null,
     attackGem: Gem | null,
     timeGem: Gem | null
 }
@@ -198,13 +229,6 @@ export type Tripod = {
     icon: string,
     level: number
 }
-export type Rune = {
-    name: string,
-    icon: string,
-    grade: string,
-    description: string
-}
-
 // 아크그리드
 export type ArkGridInfo = {
     cores: Core[],

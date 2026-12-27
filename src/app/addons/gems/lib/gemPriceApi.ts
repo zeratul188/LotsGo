@@ -1,28 +1,28 @@
 import axios from 'axios';
 import {
-    createEmptyGemLevelPrice,
+    EMPTY_GEM_PRICE,
     GEM_LEVELS,
-    GemPriceData
+    GemPriceData,
+    GemPrice,
+    gemNameForLevel
 } from '../model/types';
 
-const LOSTARK_AUCTION_URL = 'https://developer-lostark.game.onstove.com/auctions/items';
+const LOSTARK_MARKET_URL = 'https://developer-lostark.game.onstove.com/markets/items';
 const GEM_CATEGORY_CODE = 210000;
 
 type AuctionItem = {
     Name?: string;
     Icon?: string;
     Grade?: string;
-    AuctionInfo?: {
-        BuyPrice?: number;
-    };
+    CurrentMinPrice?: number;
 };
 
 type AuctionResponse = {
     Items?: AuctionItem[];
 };
 
-function getLowerPrice(current: { price: number | null; icon: string | null; grade: string | null; name: string | null }, item: AuctionItem) {
-    const price = Number(item.AuctionInfo?.BuyPrice);
+function getLowerPrice(current: GemPrice, item: AuctionItem): GemPrice {
+    const price = Number(item.CurrentMinPrice);
     if (!Number.isFinite(price) || price <= 0) return current;
     if (current.price !== null && current.price <= price) return current;
 
@@ -34,18 +34,15 @@ function getLowerPrice(current: { price: number | null; icon: string | null; gra
     };
 }
 
-async function loadGemAuctionPrice(apiKey: string, level: number, kind: '겁화' | '작열') {
+async function loadGemMarketPrice(apiKey: string, level: number): Promise<GemPrice> {
+    const canonicalName = gemNameForLevel(level);
     const response = await axios.post<AuctionResponse>(
-        LOSTARK_AUCTION_URL,
+        LOSTARK_MARKET_URL,
         {
-            Sort: 'BUY_PRICE',
+            Sort: 'CURRENT_MIN_PRICE',
             CategoryCode: GEM_CATEGORY_CODE,
-            CharacterClass: null,
-            ItemTier: 4,
-            ItemGrade: null,
-            ItemLevel: null,
-            ItemName: `${level}레벨 ${kind}의 보석`,
-            PageNo: 0,
+            ItemName: canonicalName,
+            PageNo: 1,
             SortCondition: 'ASC'
         },
         {
@@ -58,8 +55,9 @@ async function loadGemAuctionPrice(apiKey: string, level: number, kind: '겁화'
         }
     );
 
-    let result = createEmptyGemLevelPrice()[kind === '겁화' ? 'damage' : 'cooldown'];
+    let result: GemPrice = { ...EMPTY_GEM_PRICE, name: canonicalName };
     for (const item of response.data.Items ?? []) {
+        if (item.Name !== canonicalName) continue;
         result = getLowerPrice(result, item);
     }
 
@@ -69,22 +67,13 @@ async function loadGemAuctionPrice(apiKey: string, level: number, kind: '겁화'
 export async function loadGemPriceData(apiKey: string): Promise<GemPriceData> {
     const entries = await Promise.all(
         GEM_LEVELS.map(async (level) => {
-            const [damage, cooldown] = await Promise.all([
-                loadGemAuctionPrice(apiKey, level, '겁화'),
-                loadGemAuctionPrice(apiKey, level, '작열')
-            ]);
-            const prices = [damage.price, cooldown.price].filter((price): price is number => price !== null);
-            return [String(level), {
-                lowestPrice: prices.length > 0 ? Math.min(...prices) : null,
-                damage,
-                cooldown
-            }] as const;
+            return [String(level), await loadGemMarketPrice(apiKey, level)] as const;
         })
     );
 
     const levels = Object.fromEntries(entries);
     return {
-        version: 1,
+        version: 2,
         updatedAt: Date.now(),
         levels
     };

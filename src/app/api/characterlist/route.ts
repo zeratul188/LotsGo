@@ -1,5 +1,5 @@
 import { firestore } from "@/utiils/firebase";
-import { collection, doc, getDoc, getDocs, limit, query, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, where } from "firebase/firestore";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: NextRequest) {
@@ -13,27 +13,37 @@ export async function GET(req: NextRequest) {
     try {
         const indexQuery = query(
             collection(firestore, "expeditionIndexs"),
-            where("nickname", "==", characterName),
-            limit(1)
+            where("nickname", "==", characterName)
         );
         const indexSnapshot = await getDocs(indexQuery);
         if (indexSnapshot.empty) {
             return NextResponse.json({ error: "Character not found." }, { status: 404 });
         }
 
-        const expeditionId = indexSnapshot.docs[0].data().expeditionId as string;
-        if (!expeditionId) {
-            return NextResponse.json({ error: "expeditionId not found." }, { status: 404 });
+        let expeditionRef = null;
+        let expeditionSnapshot = null;
+        for (const indexDoc of indexSnapshot.docs) {
+            const expeditionId = indexDoc.data().expeditionId;
+            if (typeof expeditionId !== "string" || !expeditionId) continue;
+            const candidateRef = doc(firestore, "expeditions", expeditionId);
+            const candidate = await getDoc(candidateRef);
+            if (!candidate.exists()) continue;
+            const roster = candidate.data().expeditions;
+            if (!Array.isArray(roster) || !roster.some((item) => item?.nickname === characterName)) continue;
+            expeditionRef = candidateRef;
+            expeditionSnapshot = candidate;
+            break;
         }
-
-        const expeditionRef = doc(firestore, "expeditions", expeditionId);
-        const expeditionSnapshot = await getDoc(expeditionRef);
-        if (!expeditionSnapshot.exists()) {
+        if (!expeditionRef || !expeditionSnapshot) {
             return NextResponse.json({ error: "Expedition not found." }, { status: 404 });
         }
 
+        const roster = new Set((expeditionSnapshot.data().expeditions as { nickname?: string }[]).map((item) => item?.nickname));
         const expeditionCharactersSnapshot = await getDocs(collection(expeditionRef, "expeditionCharacters"));
-        const expeditionCharacters = expeditionCharactersSnapshot.docs.map((snapshot) => ({
+        const expeditionCharacters = expeditionCharactersSnapshot.docs.filter((snapshot) => {
+            const data = snapshot.data();
+            return roster.has(data.armory?.ArmoryProfile?.CharacterName ?? data.nickname ?? decodeURIComponent(snapshot.id));
+        }).map((snapshot) => ({
             id: snapshot.id,
             ...snapshot.data()
         }));

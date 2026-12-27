@@ -1,6 +1,7 @@
 import { CharacterFile, getCharacterType, getListByArmorType, getParsedText, getStoneEffectInTooltip } from "./characterFeat";
-import { Accessory, ArkGridGem, ArkGridInfo, ArkGridOption, ArkpassiveInfo, ArkpassiveItem, ArkpassivePoint, Arm, Avatar, AvatarDye, CardData, CardDetailSet, CardInfo, CardSet, CharacterInfo, Collect, CollectEquipment, CollectionInfo, CollectItem, Core, CoreEffect, Engraving, EquipInfo, Equipment, Gem, GemInfo, Hobby, Orb, Profile, Rune, Skill, SkillInfo, Stat, Stone, Tripod } from "../model/types";
+import { Accessory, ArkGridGem, ArkGridInfo, ArkGridOption, ArkpassiveInfo, ArkpassiveItem, ArkpassivePoint, Arm, Avatar, AvatarDye, CardData, CardDetailSet, CardInfo, CardSet, CharacterInfo, Collect, CollectEquipment, CollectionInfo, CollectItem, Core, CoreEffect, Engraving, EquipInfo, Equipment, Gem, GemInfo, Hobby, Orb, Profile, Skill, SkillInfo, Stat, Stone, Tripod } from "../model/types";
 import characterJsonData from "@/data/characters/data.json";
+import { getAbilityItems } from "./abilityEquipmentFeat";
 
 export function toNumber(value: unknown): number {
   if (value === null || value === undefined) return 0;
@@ -23,16 +24,19 @@ export function getCharacterInfoByFile(
     file: CharacterFile, 
     maxCombatPower: number
 ): CharacterInfo {
+    const gems = Array.isArray(file.gem) && file.gem.length > 0
+        ? getGems(file.gem)
+        : getSkillGems(file.skills);
     const info: CharacterInfo = {
         nickname: file.profile.CharacterName,
         profile: getProfile(file, maxCombatPower),
         equipment: getEquipment(file),
-        gems: getGems(file.gem),
+        gems,
         card: getCards(file.cards),
         stats: getStats(file.stats),
         engravings: getEngraving(file.engraving),
         arkpassive: getArkpassiveInfo(file.arkpassive),
-        skill: getSkillInfo(file, getGems(file.gem)),
+        skill: getSkillInfo(file, gems),
         arkgrid: getArkGrid(file.arkGrid),
         collection: getCollections(file),
         avatars: getAvatars(file.avatars)
@@ -48,7 +52,7 @@ function getProfile(file: CharacterFile, maxCombatPower: number): Profile {
         title: file.profile.Title || '-',
         guildName: file.profile.GuildName || '-',
         characterImageUrl: file.profile.CharacterImage || '-',
-        arkpassiveTitle: file.arkpassive.Title || '-',
+        arkpassiveTitle: file.arkpassive?.Title || '-',
         itemLevel: toNumber(file.profile.ItemAvgLevel),
         characterLevel: toNumber(file.profile.CharacterLevel),
         expeditionLevel: toNumber(file.profile.ExpeditionLevel),
@@ -58,7 +62,7 @@ function getProfile(file: CharacterFile, maxCombatPower: number): Profile {
         characterType: getCharacterType(file.arkpassive),
         honorPoint: toNumber(file.profile.HonorPoint),
         maxCombatPower: maxCombatPower < toNumber(file.profile.CombatPower) ? toNumber(file.profile.CombatPower) : maxCombatPower,
-        emblems: file.profile.Decorations.Emblems || []
+        emblems: file.profile.Decorations?.Emblems || []
     }
 }
 
@@ -66,6 +70,7 @@ function getProfile(file: CharacterFile, maxCombatPower: number): Profile {
 function getEquipment(file: CharacterFile): EquipInfo {
     return {
         equipments: getEquipmentData(file.equipment),
+        abilityItems: getAbilityItems(file.equipment),
         accessories: getAccessories(file.equipment),
         arm: getArmData(file.equipment),
         stone: getStoneData(file.equipment),
@@ -332,6 +337,57 @@ function getGems(datas: any): Gem[] {
     return gems;
 }
 
+function getSkillGems(skills: unknown): Gem[] {
+    if (!Array.isArray(skills)) return [];
+    const gems: Gem[] = [];
+    for (const skill of skills) {
+        if (!skill || typeof skill !== 'object' || typeof skill.Name !== 'string') continue;
+        for (const [key, slotType] of [['DamageGem', 'damage'], ['HasteGem', 'haste']] as const) {
+            const data = skill[key];
+            if (!data || typeof data !== 'object') continue;
+            const levelMatch = typeof data.Level === 'string' ? data.Level.match(/Lv\.?\s*(\d+)/i) : null;
+            const level = levelMatch ? Number(levelMatch[1]) : Number(data.Level);
+            let tooltip: Record<string, any> = {};
+            try {
+                const parsed = typeof data.Tooltip === 'string' ? JSON.parse(data.Tooltip) : data.Tooltip;
+                if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) tooltip = parsed;
+            } catch {
+                // A gem with a malformed tooltip can still be displayed and linked to its skill.
+            }
+            let activeEffect = '';
+            let attack = 0;
+            for (const section of Object.values(tooltip)) {
+                const value = section?.value;
+                if (!value || typeof value !== 'object') continue;
+                const heading = typeof value.Element_000 === 'string' ? getParsedText(value.Element_000) : '';
+                if (heading.includes(slotType === 'damage' ? '피해 슬롯 효과' : '가속 슬롯 효과')) {
+                    const raw = typeof value.Element_001 === 'string' ? value.Element_001 : '';
+                    activeEffect = raw.split(/<br\s*\/?>/i)
+                        .filter((line: string) => !/<font\b[^>]*color\s*=\s*['"]?#?787878/i.test(line))
+                        .map((line: string) => getParsedText(line).trim())
+                        .filter(Boolean).join(', ');
+                }
+                if (heading.includes('슬롯 공용 효과')) {
+                    const common = typeof value.Element_001 === 'string' ? getParsedText(value.Element_001) : '';
+                    const match = common.match(/기본 공격력\s*([\d.]+)\s*%/);
+                    if (match) attack = Number(match[1]);
+                }
+            }
+            gems.push({
+                slot: gems.length,
+                slotType,
+                name: typeof data.Name === 'string' ? getParsedText(data.Name) : '',
+                icon: typeof data.Icon === 'string' ? data.Icon : '',
+                level: Number.isFinite(level) ? level : 0,
+                grade: typeof data.Grade === 'string' ? data.Grade : '',
+                skillStr: `${skill.Name} ${activeEffect || (slotType === 'damage' ? '피해' : '재사용 대기시간')}`,
+                attack
+            });
+        }
+    }
+    return gems.sort((a, b) => b.level - a.level);
+}
+
 // 스킬 또는 기본 공격력 가져오기
 function findGemInfoInTooltip(parsed: any): GemInfo | null {
     for (const key in parsed) {
@@ -432,12 +488,14 @@ function getEngraving(datas: any[] | null): Engraving[] {
     const engravings: Engraving[] = [];
     if (datas) {
         for (const data of datas) {
+            const enhanceLevel = Number(data?.EnhanceLevel);
             const newEngraving: Engraving = {
                 name: data.Name,
                 description: getParsedText(data.Description),
                 grade: data.Grade,
                 level: Number(data.Level),
-                stoneLevel: Number(data.AbilityStoneLevel ? data.AbilityStoneLevel : 0)
+                stoneLevel: Number(data.AbilityStoneLevel ? data.AbilityStoneLevel : 0),
+                enhanceLevel: Number.isInteger(enhanceLevel) && enhanceLevel >= 0 && enhanceLevel <= 7 ? enhanceLevel : 0
             }
             engravings.push(newEngraving);
         }
@@ -451,8 +509,31 @@ function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
     const evolution: ArkpassiveItem[] = [];
     const enlightenment: ArkpassiveItem[] = [];
     const jump: ArkpassiveItem[] = [];
+    const styles: NonNullable<ArkpassiveInfo['styles']> = [];
+    const combatStats: NonNullable<ArkpassiveInfo['combatStats']> = [];
     if (data) {
-        const dataPoints = data.Points;
+        if (Array.isArray(data.Styles)) {
+            for (const style of data.Styles) {
+                if (!style || typeof style !== 'object') continue;
+                styles.push({
+                    name: typeof style.Name === 'string' ? style.Name : '',
+                    icon: typeof style.Icon === 'string' ? style.Icon : '',
+                    isLearned: style.IsLearned === true
+                });
+            }
+        }
+        if (Array.isArray(data.Stats)) {
+            for (const stat of data.Stats) {
+                if (!stat || typeof stat !== 'object') continue;
+                const point = Number(stat.Point);
+                combatStats.push({
+                    type: typeof stat.Name === 'string' ? stat.Name : '',
+                    icon: typeof stat.Icon === 'string' ? stat.Icon : '',
+                    point: Number.isFinite(point) ? point : 0
+                });
+            }
+        }
+        const dataPoints = Array.isArray(data.Points) ? data.Points : [];
         for (const point of dataPoints) {
             const newPoint: ArkpassivePoint = {
                 type: point.Name,
@@ -462,13 +543,13 @@ function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
             }
             points.push(newPoint);
         }
-        const dataEffects = data.Effects;
+    const dataEffects = Array.isArray(data.Effects) ? data.Effects : [];
         for (const effect of dataEffects) {
             const parsedTooltip = JSON.parse(effect.ToolTip);
             const tip = getParsedText(parsedTooltip.Element_002?.value).replaceAll('|', '');
             const description = getParsedText(effect.Description);
             const tier = description.split('티어 ')[0].replaceAll(effect.Name, '');
-            const name = description.split('티어 ')[1].split(' Lv.')[0];
+            const name = (description.split('티어 ')[1] ?? '').split(' Lv.')[0];
             const level = description.split(' Lv.')[1];
             const newItem: ArkpassiveItem = {
                 tier: Number(tier),
@@ -490,7 +571,7 @@ function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
             }
         }
     }
-    return { points, evolution, enlightenment, jump };
+    return { points, evolution, enlightenment, jump, styles, combatStats };
 }
 
 // 아크패시브 별 최대값 가져오기
@@ -507,56 +588,50 @@ function maxPoint(type: string): number {
 export function getSkillInfo( file: CharacterFile, gems: Gem[]): SkillInfo {
     const datas = file.skills;
     let skills: Skill[] = [];
-    if (datas) {
+    if (Array.isArray(datas)) {
         for (const item of datas) {
-            if (Number(item.Level) > 1) {
-                const parsedTooltip = JSON.parse(item.Tooltip);
+            if (item && typeof item === 'object' && Number(item.Level) > 1) {
+                let parsedTooltip: Record<string, unknown> = {};
+                try {
+                    const parsed = typeof item.Tooltip === 'string' ? JSON.parse(item.Tooltip) : item.Tooltip;
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) parsedTooltip = parsed;
+                } catch {
+                    // The skill remains visible when its tooltip is unavailable.
+                }
                 const info = findSkillInfoInTooltip(parsedTooltip);
                 const tripods: Tripod[] = [];
-                for (const tripod of item.Tripods) {
-                    if (Boolean(tripod.IsSelected)) {
+                for (const tripod of Array.isArray(item.Tripods) ? item.Tripods : []) {
+                    if (tripod && typeof tripod === 'object' && tripod.IsSelected === true) {
                         const newTripod: Tripod = {
-                            tier: Number(tripod.Tier),
-                            slot: Number(tripod.Slot),
-                            name: tripod.Name,
-                            icon: tripod.Icon,
-                            level: Number(tripod.Level)
+                            tier: toNumber(tripod.Tier),
+                            slot: toNumber(tripod.Slot),
+                            name: typeof tripod.Name === 'string' ? tripod.Name : '',
+                            icon: typeof tripod.Icon === 'string' ? tripod.Icon : '',
+                            level: toNumber(tripod.Level)
                         }
                         tripods.push(newTripod);
-                    }
-                }
-                let rune: Rune | null = null;
-                if (item.Rune) {
-                    const parsedRuneTooltip = JSON.parse(item.Tooltip);
-                    const runeDescription = findRuneInTooltip(parsedRuneTooltip);
-                    rune = {
-                        name: item.Rune.Name,
-                        icon: item.Rune.Icon,
-                        grade: item.Rune.Grade,
-                        description: runeDescription
                     }
                 }
                 let attackGem: Gem | null = null;
                 let timeGem: Gem | null = null;
                 for (const gem of gems) {
-                    if (gem.skillStr.includes(item.Name)) {
-                        if (gem.skillStr.includes('피해') || gem.skillStr.includes('지원')) {
+                    if (typeof item.Name === 'string' && gem.skillStr.includes(item.Name)) {
+                        if (gem.slotType === 'damage' || (!gem.slotType && (gem.skillStr.includes('피해') || gem.skillStr.includes('지원')))) {
                             attackGem = gem;
-                        } else if (gem.skillStr.includes('재사용 대기시간')) {
+                        } else if (gem.slotType === 'haste' || (!gem.slotType && gem.skillStr.includes('재사용 대기시간'))) {
                             timeGem = gem;
                         }
                     }
                 }
                 const newSkill: Skill = {
-                    name: item.Name,
-                    icon: item.Icon,
+                    name: typeof item.Name === 'string' ? item.Name : '',
+                    icon: typeof item.Icon === 'string' ? item.Icon : '',
                     level: Number(item.Level),
-                    type: item.Type,
+                    type: typeof item.Type === 'string' ? item.Type : '',
                     isCounter: info.isCounter,
                     power: info.power,
                     destroy: info.destroy,
                     tripods: tripods,
-                    rune: rune,
                     attackGem: attackGem,
                     timeGem: timeGem
                 }
@@ -567,8 +642,8 @@ export function getSkillInfo( file: CharacterFile, gems: Gem[]): SkillInfo {
     skills = skills.sort((a, b) => b.level - a.level);
     return {
         skills,
-        skillPoint: Number(file.profile.UsingSkillPoint) || 0,
-        maxPoint: Number(file.profile.TotalSkillPoint) || 0
+        skillPoint: toNumber(file.profile?.UsingSkillPoint),
+        maxPoint: toNumber(file.profile?.TotalSkillPoint)
     }
 }
 
@@ -609,21 +684,6 @@ function findSkillInfoInTooltip(parsed: any): SkillDetail {
     return info;
 }
 
-// 룬 설명 가져오기
-function findRuneInTooltip(parsed: any): string {
-    for (const key in parsed) {
-        const element = parsed[key];
-        const value = element?.value;
-
-        const element000 = value?.Element_000;
-        const element001 = value?.Element_001;
-        if (typeof element000 === 'string' && typeof element001 === 'string' && element000.includes('스킬 룬 효과')) {
-            return element001;
-        }
-    }
-    return "";
-}
-
 // 코어 툴팁에서 포인트별 코어 옵션을 가져온다.
 function getCoreEffects(tooltip: unknown): CoreEffect[] {
     if (typeof tooltip !== 'string' || tooltip.trim() === '') {
@@ -652,7 +712,7 @@ function getCoreEffects(tooltip: unknown): CoreEffect[] {
                 const point = Number(match[1]);
                 const description = match[2]
                     .split('\n')
-                    .map((line) => line.trim())
+                    .map((line: string) => line.trim())
                     .filter(Boolean)
                     .join('\n');
 
@@ -746,54 +806,76 @@ function getDataGem(data: any): ArkGridGem {
 }
 
 // 수집품 포인트 데이터 가져오기
+const collectIcons: Record<string, string> = {
+    '모코코 씨앗': '/point/point1.png',
+    '섬의 마음': '/point/point2.png',
+    '위대한 미술품': '/point/point3.png',
+    '거인의 심장': '/point/point4.png',
+    '이그네아의 징표': '/point/point5.png',
+    '항해 모험물': '/point/point6.png',
+    '세계수의 잎': '/point/point7.png',
+    '오르페우스의 별': '/point/point8.png',
+    '기억의 오르골': '/point/point9.png',
+    '크림스네일의 해도': '/point/point10.png',
+    '누크만의 환영석': '/point/point11.png',
+    '생명의 숨결': '/point/point12.png'
+};
+
 function getCollections(file: any): CollectionInfo {
     const collects: Collect[] = [];
     const hobbys: Hobby[] = [];
     const collectEquipments: CollectEquipment[] = [];
-    if (file.collects) {
-        let iconIndex = 1;
+    if (Array.isArray(file?.collects)) {
         for (const item of file.collects) {
+            if (!item || typeof item !== 'object' || typeof item.Type !== 'string') continue;
             const items: CollectItem[] = [];
-            for (const collectItem of item.CollectiblePoints) {
+            for (const collectItem of Array.isArray(item.CollectiblePoints) ? item.CollectiblePoints : []) {
+                if (!collectItem || typeof collectItem !== 'object' || typeof collectItem.PointName !== 'string') continue;
                 const newItem: CollectItem = {
                     name: collectItem.PointName,
-                    point: Number(collectItem.Point),
-                    maxPoint: Number(collectItem.MaxPoint)
+                    point: toNumber(collectItem.Point),
+                    maxPoint: toNumber(collectItem.MaxPoint)
                 }
                 items.push(newItem);
             }
             const newCollect: Collect = {
                 type: item.Type,
-                icon: `/point/point${iconIndex}.png`,
-                bgIcon: item.Icon,
-                point: Number(item.Point),
-                maxPoint: Number(item.MaxPoint),
+                icon: collectIcons[item.Type] ?? (typeof item.Icon === 'string' ? item.Icon : ''),
+                bgIcon: typeof item.Icon === 'string' ? item.Icon : '',
+                point: toNumber(item.Point),
+                maxPoint: toNumber(item.MaxPoint),
                 items: items
             }
             collects.push(newCollect);
-            iconIndex++;
         }
     }
-    if (file.profile) {
+    if (Array.isArray(file?.profile?.Tendencies)) {
         const datas: any[] = file.profile.Tendencies;
         for (const item of datas) {
+            if (!item || typeof item !== 'object') continue;
             const hobby: Hobby = {
-                type: item.Type,
-                point: Number(item.Point),
-                maxPoint: Number(item.MaxPoint)
+                type: typeof item.Type === 'string' ? item.Type : '',
+                point: toNumber(item.Point),
+                maxPoint: toNumber(item.MaxPoint)
             }
             hobbys.push(hobby);
         }
     }
-    if (file.equipment) {
+    if (Array.isArray(file?.equipment)) {
         for (const item of file.equipment) {
-            if (item.Type === '나침반' || item.Type === '부적') {
-                const parsedTooltip = JSON.parse(item.Tooltip);
+            if (item && (item.Type === '나침반' || item.Type === '부적')) {
+                let parsedTooltip: Record<string, unknown> = {};
+                try {
+                    const parsed = typeof item.Tooltip === 'string' ? JSON.parse(item.Tooltip) : item.Tooltip;
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) parsedTooltip = parsed;
+                } catch {
+                    // Keep the equipment entry even when its tooltip is malformed.
+                }
                 const descriptions: string[] = findDescriptionInTooltip(parsedTooltip);
                 const collectItem: CollectEquipment = {
                     type: item.Type,
-                    icon: item.Icon,
-                    grade: item.Grade,
+                    icon: typeof item.Icon === 'string' ? item.Icon : '',
+                    grade: typeof item.Grade === 'string' ? item.Grade : '',
                     descriptions: descriptions
                 }
                 collectEquipments.push(collectItem);

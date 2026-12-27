@@ -1,10 +1,8 @@
 import { useState } from "react";
 import { getColorByProgress, getCompleteMaxPoint, getCompletePoint, getProgressData } from "../lib/pointFeat";
-import { Card, CardBody, CardHeader, Checkbox, Divider, Popover, PopoverContent, PopoverTrigger, Progress, Switch, Tooltip } from "@heroui/react";
+import { Card, CardBody, CardHeader, Checkbox, Divider, Progress, Switch, Tooltip } from "@heroui/react";
 import CheckIcon from "@/Icons/CheckIcon";
 import clsx from "clsx";
-import { getBackgroundByGrade, getColorTextByGrade } from "@/utiils/utils";
-import { getTextAttack } from "../lib/skillFeat";
 import { CharacterInfo, Collect } from "../model/types";
 import collectData from "@/data/characters/collect/data.json";
 
@@ -80,7 +78,6 @@ function HobbyIcon({ type }: { type: string }) {
 export function PointComponent({ info }: { info: CharacterInfo }) {
     const collects = info.collection.collects;
     const hobbys = info.collection.hobbys;
-    const collectEquipments = info.collection.collectEquipments;
     const [isSelected, setSelected] = useState(false);
     const [selectedCollectType, setSelectedCollectType] = useState(collects[0]?.type ?? '');
     const progressValue = getProgressData(collects);
@@ -93,11 +90,11 @@ export function PointComponent({ info }: { info: CharacterInfo }) {
                 <CardHeader className="px-4 py-3 sm:px-5">
                     <div>
                         <p className="text-lg font-semibold">수집형 포인트</p>
-                        <p className="text-xs text-default-500">전체 수집 진행도와 현재 적용 중인 보상을 확인하세요.</p>
+                        <p className="text-xs text-default-500">전체 수집 진행도를 확인하세요.</p>
                     </div>
                 </CardHeader>
                 <Divider />
-                <CardBody className="grid p-0 md960:grid-cols-[220px_minmax(0,1fr)_200px]">
+                <CardBody className="grid p-0 md960:grid-cols-[220px_minmax(0,1fr)]">
                     <section className="min-w-0 border-b border-default-200/70 px-4 py-3 dark:border-white/10 md960:border-b-0 md960:border-r">
                         <div className="mb-1 flex items-center justify-between gap-2">
                             <p className="text-xs font-medium text-default-500">전체 진행도</p>
@@ -123,7 +120,7 @@ export function PointComponent({ info }: { info: CharacterInfo }) {
                             classNames={{ track: "h-1.5" }}
                         />
                     </section>
-                    <section className="min-w-0 border-b border-default-200/70 px-3 py-2 dark:border-white/10 md960:border-b-0 md960:border-r">
+                    <section className="min-w-0 px-3 py-2">
                         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                             {hobbys.map((hobby) => (
                                 <div key={hobby.type} className="flex min-w-0 flex-col items-center rounded-lg border border-default-200/80 bg-content1 px-2 py-2 dark:border-white/10 dark:bg-white/[0.025]">
@@ -144,37 +141,6 @@ export function PointComponent({ info }: { info: CharacterInfo }) {
                                 </div>
                             ))}
                         </div>
-                    </section>
-                    <section className="flex min-w-0 flex-col justify-center px-3 py-2">
-                        <h3 className="mb-0.5 text-[11px] font-semibold text-default-500">수집 보상 장비</h3>
-                        {Array.from({ length: 2 }, (_, index) => {
-                            const equipment = collectEquipments[index];
-
-                            return (
-                                <Popover key={index} showArrow disableAnimation>
-                                    <PopoverTrigger>
-                                        <button type="button" className={clsx("flex w-full min-w-0 items-center gap-2 py-1 text-left transition-colors hover:bg-default-50 dark:hover:bg-white/[0.04]", index === 0 && "border-b border-default-200/70 dark:border-white/10")}>
-                                            <div className={`h-7 w-7 shrink-0 rounded-md p-[1px] ${getBackgroundByGrade(equipment?.grade ?? "")}`}>
-                                                {equipment ? <img src={equipment.icon} alt={`수집품 장비 ${index + 1}`} className="h-full w-full rounded-[5px] object-cover" /> : null}
-                                            </div>
-                                            <div className="min-w-0">
-                                                <p className={`truncate text-xs font-semibold ${getColorTextByGrade(equipment?.grade ?? "")}`}>
-                                                    {equipment ? `${equipment.grade} ${equipment.type}` : "-"}
-                                                </p>
-                                                <p className="text-[11px] text-default-500">{getTextAttack(equipment?.grade ?? "")}</p>
-                                            </div>
-                                        </button>
-                                    </PopoverTrigger>
-                                    <PopoverContent className="border border-default-200 bg-content1/95 shadow-xl dark:border-white/10 dark:bg-[#18181b]/95">
-                                        <div className="max-w-[280px] p-4">
-                                            <ul className="list-disc space-y-1 pl-4 text-xs leading-5 text-default-600 dark:text-default-300">
-                                                {equipment?.descriptions.map((line, idx) => <li key={idx}>{line}</li>)}
-                                            </ul>
-                                        </div>
-                                    </PopoverContent>
-                                </Popover>
-                            );
-                        })}
                     </section>
                 </CardBody>
             </Card>
@@ -232,7 +198,7 @@ export function DetailComponent({ collects, isSelected, selectedCollectType, onS
                                     >
                                         <div className="flex min-w-0 items-center gap-2">
                                             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-default-100 p-1.5 dark:bg-white/[0.08]">
-                                                <img src={collect.icon} alt="" className="h-full w-full object-contain" />
+                                                {collect.icon ? <img src={collect.icon} alt="" className="h-full w-full object-contain" /> : <span className="text-default-400">—</span>}
                                             </div>
                                             <div className="min-w-0 grow">
                                                 <p className="truncate text-xs font-semibold">{collect.type}</p>
@@ -253,14 +219,14 @@ export function DetailComponent({ collects, isSelected, selectedCollectType, onS
                             })}
                         </div>
                     ) : (
-                        <p className="px-4 py-6 text-xs text-default-500">모든 수집 종류를 완료했습니다.</p>
+                        <p className="px-4 py-6 text-xs text-default-500">{collects.length ? '모든 수집 종류를 완료했습니다.' : '수집 정보가 없습니다.'}</p>
                     )}
                 </section>
                 {selectedCollect ? (
-                    <CollectDetailCard collect={selectedCollect} isSelected={isSelected} />
+                    <CollectDetailCard key={selectedCollect.type} collect={selectedCollect} isSelected={isSelected} />
                 ) : (
                     <div className="flex min-h-40 items-center justify-center px-4 text-center text-xs text-default-500">
-                        전체 항목을 보려면 미달성 항목만 보기를 해제하세요.
+                        {collects.length ? '전체 항목을 보려면 미달성 항목만 보기를 해제하세요.' : '수집 정보가 없습니다.'}
                     </div>
                 )}
             </CardBody>
@@ -286,7 +252,7 @@ function CollectDetailCard({ collect, isSelected }: CollectDetailCardProps) {
                 <div className="w-full">
                     <div className="flex w-full items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-default-100 p-1.5 dark:bg-white/[0.08]">
-                            <img src={collect.icon} alt={collect.type} className="h-full w-full object-contain" />
+                            {collect.icon ? <img src={collect.icon} alt={collect.type} className="h-full w-full object-contain" /> : <span className="text-default-400">—</span>}
                         </div>
                         <div className="min-w-0 grow">
                             <p className="truncate text-sm font-semibold">{collect.type}</p>
