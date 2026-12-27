@@ -64,14 +64,17 @@ function parseItem(item: Record<string, any>, slot: string): AbilityItem {
         if (/\[재련\]/.test(heading)) {
             const match = heading.match(/(\d+)\s*단계/);
             if (match) honingLevel = Number(match[1]);
-        } else if (/\[마력\s*주입\]/.test(heading)) {
+        }
+        if (/\[마력\s*주입\]/.test(heading)) {
             const match = heading.match(/\[마력\s*주입\]\s*([^\d]+?)\s*(\d+)\s*단계/);
             if (match) magicInfusionStage = `${match[1].trim()} ${match[2]}단계`;
-        } else if (/\[연마\]/.test(heading)) {
+        }
+        if (/\[연마\]/.test(heading)) {
             const parsed = effects(value.Element_001);
             refinementEffects.push(...parsed.lines);
             refinementEffectColors.push(...parsed.colors);
-        } else if (/^마력\s*주입\s*효과$/.test(heading)) {
+        }
+        if (/마력\s*주입\s*효과/.test(heading)) {
             const parsed = effects(value.Element_001);
             magicEffects.push(...parsed.lines);
             magicEffectColors.push(...parsed.colors);
