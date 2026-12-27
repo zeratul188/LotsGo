@@ -806,54 +806,76 @@ function getDataGem(data: any): ArkGridGem {
 }
 
 // 수집품 포인트 데이터 가져오기
+const collectIcons: Record<string, string> = {
+    '모코코 씨앗': '/point/point1.png',
+    '섬의 마음': '/point/point2.png',
+    '위대한 미술품': '/point/point3.png',
+    '거인의 심장': '/point/point4.png',
+    '이그네아의 징표': '/point/point5.png',
+    '항해 모험물': '/point/point6.png',
+    '세계수의 잎': '/point/point7.png',
+    '오르페우스의 별': '/point/point8.png',
+    '기억의 오르골': '/point/point9.png',
+    '크림스네일의 해도': '/point/point10.png',
+    '누크만의 환영석': '/point/point11.png',
+    '생명의 숨결': '/point/point12.png'
+};
+
 function getCollections(file: any): CollectionInfo {
     const collects: Collect[] = [];
     const hobbys: Hobby[] = [];
     const collectEquipments: CollectEquipment[] = [];
-    if (file.collects) {
-        let iconIndex = 1;
+    if (Array.isArray(file?.collects)) {
         for (const item of file.collects) {
+            if (!item || typeof item !== 'object' || typeof item.Type !== 'string') continue;
             const items: CollectItem[] = [];
-            for (const collectItem of item.CollectiblePoints) {
+            for (const collectItem of Array.isArray(item.CollectiblePoints) ? item.CollectiblePoints : []) {
+                if (!collectItem || typeof collectItem !== 'object' || typeof collectItem.PointName !== 'string') continue;
                 const newItem: CollectItem = {
                     name: collectItem.PointName,
-                    point: Number(collectItem.Point),
-                    maxPoint: Number(collectItem.MaxPoint)
+                    point: toNumber(collectItem.Point),
+                    maxPoint: toNumber(collectItem.MaxPoint)
                 }
                 items.push(newItem);
             }
             const newCollect: Collect = {
                 type: item.Type,
-                icon: `/point/point${iconIndex}.png`,
-                bgIcon: item.Icon,
-                point: Number(item.Point),
-                maxPoint: Number(item.MaxPoint),
+                icon: collectIcons[item.Type] ?? (typeof item.Icon === 'string' ? item.Icon : ''),
+                bgIcon: typeof item.Icon === 'string' ? item.Icon : '',
+                point: toNumber(item.Point),
+                maxPoint: toNumber(item.MaxPoint),
                 items: items
             }
             collects.push(newCollect);
-            iconIndex++;
         }
     }
-    if (file.profile) {
+    if (Array.isArray(file?.profile?.Tendencies)) {
         const datas: any[] = file.profile.Tendencies;
         for (const item of datas) {
+            if (!item || typeof item !== 'object') continue;
             const hobby: Hobby = {
-                type: item.Type,
-                point: Number(item.Point),
-                maxPoint: Number(item.MaxPoint)
+                type: typeof item.Type === 'string' ? item.Type : '',
+                point: toNumber(item.Point),
+                maxPoint: toNumber(item.MaxPoint)
             }
             hobbys.push(hobby);
         }
     }
-    if (file.equipment) {
+    if (Array.isArray(file?.equipment)) {
         for (const item of file.equipment) {
-            if (item.Type === '나침반' || item.Type === '부적') {
-                const parsedTooltip = JSON.parse(item.Tooltip);
+            if (item && (item.Type === '나침반' || item.Type === '부적')) {
+                let parsedTooltip: Record<string, unknown> = {};
+                try {
+                    const parsed = typeof item.Tooltip === 'string' ? JSON.parse(item.Tooltip) : item.Tooltip;
+                    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) parsedTooltip = parsed;
+                } catch {
+                    // Keep the equipment entry even when its tooltip is malformed.
+                }
                 const descriptions: string[] = findDescriptionInTooltip(parsedTooltip);
                 const collectItem: CollectEquipment = {
                     type: item.Type,
-                    icon: item.Icon,
-                    grade: item.Grade,
+                    icon: typeof item.Icon === 'string' ? item.Icon : '',
+                    grade: typeof item.Grade === 'string' ? item.Grade : '',
                     descriptions: descriptions
                 }
                 collectEquipments.push(collectItem);

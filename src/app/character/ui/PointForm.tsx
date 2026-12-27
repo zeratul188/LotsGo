@@ -232,7 +232,7 @@ export function DetailComponent({ collects, isSelected, selectedCollectType, onS
                                     >
                                         <div className="flex min-w-0 items-center gap-2">
                                             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-default-100 p-1.5 dark:bg-white/[0.08]">
-                                                <img src={collect.icon} alt="" className="h-full w-full object-contain" />
+                                                {collect.icon ? <img src={collect.icon} alt="" className="h-full w-full object-contain" /> : <span className="text-default-400">—</span>}
                                             </div>
                                             <div className="min-w-0 grow">
                                                 <p className="truncate text-xs font-semibold">{collect.type}</p>
@@ -253,14 +253,14 @@ export function DetailComponent({ collects, isSelected, selectedCollectType, onS
                             })}
                         </div>
                     ) : (
-                        <p className="px-4 py-6 text-xs text-default-500">모든 수집 종류를 완료했습니다.</p>
+                        <p className="px-4 py-6 text-xs text-default-500">{collects.length ? '모든 수집 종류를 완료했습니다.' : '수집 정보가 없습니다.'}</p>
                     )}
                 </section>
                 {selectedCollect ? (
-                    <CollectDetailCard collect={selectedCollect} isSelected={isSelected} />
+                    <CollectDetailCard key={selectedCollect.type} collect={selectedCollect} isSelected={isSelected} />
                 ) : (
                     <div className="flex min-h-40 items-center justify-center px-4 text-center text-xs text-default-500">
-                        전체 항목을 보려면 미달성 항목만 보기를 해제하세요.
+                        {collects.length ? '전체 항목을 보려면 미달성 항목만 보기를 해제하세요.' : '수집 정보가 없습니다.'}
                     </div>
                 )}
             </CardBody>
@@ -286,7 +286,7 @@ function CollectDetailCard({ collect, isSelected }: CollectDetailCardProps) {
                 <div className="w-full">
                     <div className="flex w-full items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-default-100 p-1.5 dark:bg-white/[0.08]">
-                            <img src={collect.icon} alt={collect.type} className="h-full w-full object-contain" />
+                            {collect.icon ? <img src={collect.icon} alt={collect.type} className="h-full w-full object-contain" /> : <span className="text-default-400">—</span>}
                         </div>
                         <div className="min-w-0 grow">
                             <p className="truncate text-sm font-semibold">{collect.type}</p>
