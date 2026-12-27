@@ -51,6 +51,7 @@ function parseItem(item: Record<string, any>, slot: string): AbilityItem {
     const levelMatch = text(title?.leftStr2).match(/아이템\s*레벨\s*([\d,]+)/);
     const itemLevel = levelMatch ? Number(levelMatch[1].replaceAll(',', '')) : null;
     let honingLevel: number | null = null;
+    let refinementStage: number | undefined;
     let magicInfusionStage: string | undefined;
     const refinementEffects: string[] = [];
     const magicEffects: string[] = [];
@@ -70,6 +71,8 @@ function parseItem(item: Record<string, any>, slot: string): AbilityItem {
             if (match) magicInfusionStage = `${match[1].trim()} ${match[2]}단계`;
         }
         if (/\[연마\]/.test(heading)) {
+            const match = heading.match(/\[연마\]\s*(\d+)\s*단계/);
+            if (match) refinementStage = Number(match[1]);
             const parsed = effects(value.Element_001);
             refinementEffects.push(...parsed.lines);
             refinementEffectColors.push(...parsed.colors);
@@ -88,6 +91,7 @@ function parseItem(item: Record<string, any>, slot: string): AbilityItem {
         grade: typeof item.Grade === 'string' ? item.Grade : '',
         itemLevel: itemLevel !== null && Number.isFinite(itemLevel) ? itemLevel : null,
         honingLevel,
+        refinementStage,
         refinementEffects,
         magicEffects,
         magicInfusionStage,

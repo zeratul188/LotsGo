@@ -27,7 +27,7 @@ export default function ArkPassiveSummary({ info }: { info: CharacterInfo }) {
             <Divider className="lg:hidden"/>
             <fieldset className="min-w-0 rounded-xl border border-default-200 px-3 pb-4 pt-2 dark:border-white/10">
                 <legend className="px-2 text-xs font-medium text-default-500">전투 특성</legend>
-                {stats.length ? <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-between">
+                {stats.length ? <div className="flex flex-wrap justify-center gap-x-8 gap-y-3 sm:gap-x-10">
                     {stats.map(stat => <div key={stat.type} className="flex min-w-0 flex-col items-center gap-1.5 text-center">
                         <div className="flex h-[50px] w-[50px] items-center justify-center overflow-hidden rounded-full border border-default-200 bg-default-100 dark:border-white/10 dark:bg-white/[0.05]">
                             {stat.icon ? <img src={stat.icon} alt="" className="h-full w-full object-contain"/> : <span className="text-default-400">—</span>}

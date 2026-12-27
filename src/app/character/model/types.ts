@@ -31,6 +31,7 @@ export type AbilityItem = {
     grade: string,
     itemLevel: number | null,
     honingLevel: number | null,
+    refinementStage?: number,
     refinementEffects: string[],
     magicEffects: string[],
     magicInfusionStage?: string,

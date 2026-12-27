@@ -25,7 +25,7 @@ import {
     getColorByType, 
     getColorProgressArkpassive, 
     getEngravingSrcByName, 
-    getGemSimpleTailName, 
+    getGemSimpleTailName,
     getParsedText, 
     getProgressColorByHonor, 
     getProgressMaxByHonor, 
@@ -918,12 +918,13 @@ export function GemComponent({ info }: { info: CharacterInfo }) {
                             className="h-full w-full object-cover"/>
                     </div>
                     <div className={clsx(
-                        "flex w-full items-center justify-center px-1 py-1 text-[10px] font-semibold",
+                        "flex w-full items-center justify-center px-1 py-1 text-[11px] font-bold text-orange-700 dark:text-orange-400",
                         type === 'attack'
-                            ? "bg-danger/10 text-danger-700 dark:text-danger-300"
-                            : "bg-success/10 text-success-700 dark:text-success-300"
+                            ? "bg-danger/10"
+                            : "bg-success/10"
                     )}>
-                        <span className="truncate">{gem.level} {getGemSimpleTailName(gem)}</span>
+                        <span className="font-bold">{gem.level}</span>
+                        <span className="ml-0.5 font-normal">{getGemSimpleTailName(gem)}</span>
                     </div>
                 </div>
             </PopoverTrigger>

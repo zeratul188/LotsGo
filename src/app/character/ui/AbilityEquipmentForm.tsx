@@ -47,7 +47,7 @@ function RefinementDots({ slot, effects, colors }: { slot: string; effects: stri
 
 function AbilitySlot({ slot, item, accessory }: { slot: string; item?: AbilityItem; accessory: boolean }) {
     if (!item) return <div className="flex items-center gap-3 rounded-xl border border-dashed border-default-200 bg-default-50/50 p-3 dark:border-white/10 dark:bg-white/[0.02]">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-default-200 bg-default-100 text-default-400 dark:border-white/10 dark:bg-white/[0.05]">—</div>
+        <div className="flex h-[43px] w-[43px] shrink-0 items-center justify-center rounded-lg border border-default-200 bg-default-100 text-default-400 sm:h-[50px] sm:w-[50px] dark:border-white/10 dark:bg-white/[0.05]">—</div>
         <div><p className="text-xs font-semibold text-default-500">{slot}</p><p className="mt-1 text-xs text-default-400">장착 정보 없음</p></div>
     </div>;
 
@@ -56,14 +56,17 @@ function AbilitySlot({ slot, item, accessory }: { slot: string; item?: AbilityIt
     const magic = Array.isArray(item.magicEffects) ? item.magicEffects : [];
     const infusionStage = accessory ? item.magicInfusionStage?.match(/(\d+)\s*단계/)?.[1] : null;
     return <div className={clsx('grid min-w-0 content-start items-start gap-2 rounded-xl border border-default-200 bg-default-50/50 p-2.5 dark:border-white/10 dark:bg-white/[0.025] sm:gap-3 sm:p-3', accessory
-        ? 'grid-cols-[48px_minmax(0,1fr)_16px_minmax(0,1.1fr)] sm:grid-cols-[56px_minmax(0,1fr)_16px_minmax(0,1.1fr)]'
-        : 'grid-cols-[48px_minmax(0,1fr)_16px] sm:grid-cols-[56px_minmax(0,1fr)_16px]')}>
-        <div className={clsx('flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg sm:h-14 sm:w-14', getBackgroundByGrade(item.grade))}>
+        ? 'grid-cols-[43px_minmax(0,1fr)_16px_minmax(0,1.1fr)] sm:grid-cols-[50px_minmax(0,1fr)_16px_minmax(0,1.1fr)]'
+        : 'grid-cols-[43px_minmax(0,1fr)_16px] sm:grid-cols-[50px_minmax(0,1fr)_16px]')}>
+        <div className={clsx('flex h-[43px] w-[43px] shrink-0 self-center items-center justify-center overflow-hidden rounded-lg sm:h-[50px] sm:w-[50px]', getBackgroundByGrade(item.grade))}>
             {item.icon ? <img src={item.icon} alt="" className="h-full w-full object-contain"/> : <span className="text-default-400">—</span>}
         </div>
         <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-default-500 dark:text-white">{slot}</p>
-            <p className={clsx('mt-0.5 break-words text-xs font-bold leading-4 sm:text-sm', getColorTextByGrade(item.grade))}>{item.name}</p>
+            <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] font-semibold text-default-500 dark:text-white">
+                <span>{slot}</span>
+                {item.refinementStage !== undefined && <span className="font-normal text-orange-700 dark:text-orange-400">연마 <strong className="font-bold">{item.refinementStage}</strong>단계</span>}
+            </p>
+            <p title={item.name} className={clsx('mt-0.5 truncate text-xs font-bold leading-4 sm:text-sm', getColorTextByGrade(item.grade))}>{item.name}</p>
             <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs tabular-nums">
                 {item.itemLevel !== null && <span className="font-semibold text-default-700 dark:text-white">Lv.{item.itemLevel.toLocaleString()}</span>}
                 {item.honingLevel !== null && <span className="font-bold text-amber-700 dark:text-amber-300">+{item.honingLevel}</span>}
