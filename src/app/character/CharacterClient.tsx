@@ -16,6 +16,7 @@ import AbilityEquipmentForm from "./ui/AbilityEquipmentForm";
 import ArkPassiveSummary from "./ui/ArkPassiveSummary";
 import { SkillComponent } from "./ui/SkillForm";
 import { PointComponent } from "./ui/PointForm";
+import { AvatarComponent } from "./ui/AvatarForm";
 import { CharacterHistory, getRecentCharacterHistory } from "./lib/history";
 
 function RefreshIcon({ className }: { className?: string }) {
@@ -353,6 +354,8 @@ export default function CharacterClient() {
                             <SkillComponent info={characterForm.characterInfo}/>
                         ) : selectedTabItem.id === 'story' ? (
                             <PointComponent info={characterForm.characterInfo}/>
+                        ) : selectedTabItem.id === 'cody' ? (
+                            <AvatarComponent info={characterForm.characterInfo}/>
                         ) : selectedTabItem.id === 'arkgrid' ? (
                             <ArkGridComponent info={characterForm.characterInfo}/>
                         ) : (
