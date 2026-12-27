@@ -80,20 +80,37 @@ function AbilitySlot({ slot, item, accessory }: { slot: string; item?: AbilityIt
     </div>;
 }
 
+function OrbSummary({ orb }: { orb: NonNullable<CharacterInfo['equipment']['orb']> }) {
+    return <div className="flex min-w-0 items-center gap-2.5">
+        <div className={clsx('flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg p-0.5 shadow-sm', getBackgroundByGrade(orb.grade))}>
+            <img src={orb.icon} alt="보주" className="h-full w-full object-contain"/>
+        </div>
+        <div className="min-w-0">
+            <p className={clsx('truncate text-sm font-semibold', getColorTextByGrade(orb.grade))}>{orb.name}</p>
+            <p className="text-xs font-normal text-default-600 dark:text-white">낙원력 <span className="font-semibold tabular-nums">{orb.score.toLocaleString()}</span></p>
+        </div>
+    </div>;
+}
+
 export default function AbilityEquipmentForm({ info }: { info: CharacterInfo }) {
     const items = info.equipment.abilityItems ?? [];
+    const orb = info.equipment.orb;
     const findSlot = (slot: string) => items.find(item => item.slot === slot || (slot === '견갑' && item.slot === '어깨'));
     return <div className="grid min-w-0 gap-4 lg:grid-cols-[2fr_3fr]">
         <Card className="min-w-0 border border-default-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#171717]">
-            <CardHeader className="border-b border-default-200 px-4 py-3 text-lg font-bold dark:border-white/10">장비</CardHeader>
+            <CardHeader className="border-b border-default-200 px-4 py-3 text-lg font-bold lg:min-h-[65px] dark:border-white/10">장비</CardHeader>
             <CardBody className="grid min-w-0 grid-cols-1 items-start gap-2 p-3 sm:grid-cols-2 sm:p-4">
                 {equipmentSlots.map(slot => <AbilitySlot key={slot} slot={slot} item={findSlot(slot)} accessory={false}/>)}
             </CardBody>
         </Card>
         <Card className="min-w-0 border border-default-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#171717]">
-            <CardHeader className="border-b border-default-200 px-4 py-3 text-lg font-bold dark:border-white/10">장신구</CardHeader>
+            <CardHeader className="flex items-center justify-between gap-3 border-b border-default-200 px-4 py-3 text-lg font-bold dark:border-white/10">
+                <span>장신구</span>
+                {orb && <div className="hidden min-w-0 lg:block"><OrbSummary orb={orb}/></div>}
+            </CardHeader>
             <CardBody className="grid min-w-0 grid-cols-1 items-start gap-2 p-3 sm:grid-cols-2 sm:p-4">
                 {accessorySlots.map(slot => <AbilitySlot key={slot} slot={slot} item={findSlot(slot)} accessory/>)}
+                {orb && <div className="min-w-0 rounded-xl border border-default-200 bg-default-50/50 p-2.5 dark:border-white/10 dark:bg-white/[0.025] sm:col-span-2 lg:hidden"><OrbSummary orb={orb}/></div>}
             </CardBody>
         </Card>
     </div>;
