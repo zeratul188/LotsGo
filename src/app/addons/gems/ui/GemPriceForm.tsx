@@ -5,24 +5,17 @@ import Script from 'next/script';
 import {
     Button,
     Link,
-    Table,
-    TableBody,
-    TableCell,
-    TableColumn,
-    TableHeader,
-    TableRow,
     addToast
 } from '@heroui/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useSelector } from 'react-redux';
 import { RootState } from '@/app/store/store';
-import { getBackgroundByGrade, useMobileQuery } from '@/utiils/utils';
+import { getBackgroundByGrade, getColorTextByGrade, useMobileQuery } from '@/utiils/utils';
 import { useLoadingTask } from '@/app/components/loading/LoadingProgress';
 import clsx from 'clsx';
 import {
     GEM_LEVELS,
-    GemLevelPrice,
     GemPrice,
     GemPriceData,
     normalizeGemPriceData
@@ -33,13 +26,8 @@ const REFRESH_COOLDOWN = 10 * 1000;
 const PERSONAL_CACHE_KEY = 'lotsgo:gem-prices';
 const REFRESH_COOLDOWN_KEY = 'lotsgo:gem-prices:refresh-until';
 const DESCENDING_GEM_LEVELS = [...GEM_LEVELS].reverse();
-const EMPTY_PRICE: GemPrice = { price: null, icon: null, grade: null, name: null };
 const LineAd = dynamic(() => import('@/app/ad/LineAd'), { ssr: false });
 const BoxAd = dynamic(() => import('@/app/ad/BoxAd'), { ssr: false });
-
-function formatPrice(price: number | null) {
-    return price === null ? '가격 없음' : price.toLocaleString();
-}
 
 function formatUpdatedAt(updatedAt: number | null) {
     if (!updatedAt) return '아직 갱신된 데이터가 없습니다.';
@@ -48,115 +36,29 @@ function formatUpdatedAt(updatedAt: number | null) {
         timeStyle: 'short'
     }).format(new Date(updatedAt));
 }
-
 function getCacheKey(userId: string) {
     return `${PERSONAL_CACHE_KEY}:${userId}`;
 }
 
-function GoldPrice({ price, highlight = false }: { price: number | null; highlight?: boolean }) {
-    return (
-        <div className={clsx('flex min-w-0 items-center gap-1.5', highlight && 'text-primary')}>
-            {price !== null ? <img src="/icons/gold.png" alt="골드" className="h-[1em] w-[1em] shrink-0"/> : null}
-            <span className={clsx('tabular-nums', highlight ? 'font-bold' : 'font-semibold')}>
-                {formatPrice(price)}
-            </span>
-        </div>
-    );
+function GemPriceCards({ data }: { data: GemPriceData | null }) {
+    return <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 sm:p-5">
+        {DESCENDING_GEM_LEVELS.map(level => {
+            const value = data?.levels[String(level)] as GemPrice | undefined;
+            const name = value?.name ?? `${level}레벨 ${level <= 10 ? '광휘의 보석' : '성휘의 보석'}`;
+            return <article key={level} className="flex min-w-0 items-center gap-3 rounded-xl border border-default-200 bg-default-50/50 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <div className={clsx('flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg border p-[2px]', value?.grade ? getBackgroundByGrade(value.grade) : 'border-default-200 bg-default-100 dark:border-white/10 dark:bg-white/[0.06]')}>
+                    {value?.icon ? <img src={value.icon} alt="" className="h-full w-full rounded-md object-contain"/> : <span className="text-default-400">—</span>}
+                </div>
+                <div className="min-w-0 grow">
+                    <p className={clsx('truncate text-sm font-semibold', value?.grade ? getColorTextByGrade(value.grade) : 'text-default-500')} title={name}>{name}</p>
+                    <p className="mt-1 flex items-center gap-1.5 text-sm font-bold tabular-nums text-amber-700 dark:text-amber-300">
+                        {value?.price !== null && value?.price !== undefined ? <><img src="/icons/gold.png" alt="골드" className="h-4 w-4 shrink-0"/>{value.price.toLocaleString()}</> : <span className="text-default-400">가격 없음</span>}
+                    </p>
+                </div>
+            </article>;
+        })}
+    </div>;
 }
-
-function GemLevelLabel({ level, value }: { level: number; value?: GemPrice }) {
-    return (
-        <div className="flex items-center gap-3">
-            <div className={clsx(
-                'h-10 w-10 shrink-0 rounded-lg p-[2px]',
-                value?.icon && value.grade
-                    ? getBackgroundByGrade(value.grade)
-                    : 'border border-default-200 bg-default-100 dark:border-white/10 dark:bg-white/[0.06]'
-            )}>
-                {value?.icon ? (
-                    <img src={value.icon} alt="" className="h-full w-full rounded-md object-cover"/>
-                ) : (
-                    <div className="h-full w-full rounded-md bg-default-200/60 dark:bg-white/[0.08]"/>
-                )}
-            </div>
-            <span className="font-semibold text-foreground">{level}레벨 보석</span>
-        </div>
-    );
-}
-
-function DesktopPriceTable({ data }: { data: GemPriceData | null }) {
-    return (
-        <div className="hidden sm:block">
-            <Table
-                removeWrapper
-                aria-label="보석 시세"
-                classNames={{
-                    th: 'h-11 bg-default-50 text-xs font-semibold text-default-500 dark:bg-white/[0.04]',
-                    td: 'border-b border-default-100 py-4 last:border-b-0 dark:border-white/[0.06]',
-                    tr: 'transition-colors hover:bg-default-50/80 dark:hover:bg-white/[0.03]'
-                }}>
-                <TableHeader>
-                    <TableColumn>레벨</TableColumn>
-                    <TableColumn>전체 최저가</TableColumn>
-                    <TableColumn>겁화</TableColumn>
-                    <TableColumn>작열</TableColumn>
-                </TableHeader>
-                <TableBody emptyContent="아직 공용 보석 시세가 갱신되지 않았습니다.">
-                    {DESCENDING_GEM_LEVELS.map((level) => {
-                        const levelData = data?.levels[String(level)];
-                        const iconValue = levelData?.damage.icon ? levelData.damage : levelData?.cooldown;
-                        return (
-                            <TableRow key={level}>
-                                <TableCell>
-                                    <GemLevelLabel level={level} value={iconValue}/>
-                                </TableCell>
-                                <TableCell>
-                                    <div className="text-base"><GoldPrice price={levelData?.lowestPrice ?? null} highlight/></div>
-                                </TableCell>
-                                <TableCell>
-                                    <GoldPrice price={(levelData?.damage ?? EMPTY_PRICE).price}/>
-                                </TableCell>
-                                <TableCell>
-                                    <GoldPrice price={(levelData?.cooldown ?? EMPTY_PRICE).price}/>
-                                </TableCell>
-                            </TableRow>
-                        );
-                    })}
-                </TableBody>
-            </Table>
-        </div>
-    );
-}
-
-function MobilePriceCards({ data }: { data: GemPriceData | null }) {
-    return (
-        <div className="divide-y divide-default-100 dark:divide-white/[0.06] sm:hidden">
-            {DESCENDING_GEM_LEVELS.map((level) => {
-                const levelData: GemLevelPrice | undefined = data?.levels[String(level)];
-                const iconValue = levelData?.damage.icon ? levelData.damage : levelData?.cooldown;
-                return (
-                    <article key={level} className="space-y-3 px-4 py-4">
-                        <div className="flex items-center justify-between">
-                            <GemLevelLabel level={level} value={iconValue}/>
-                            <div className="text-base"><GoldPrice price={levelData?.lowestPrice ?? null} highlight/></div>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                            <div className="rounded-xl bg-default-50 px-3 py-2.5 dark:bg-white/[0.04]">
-                                <p className="text-xs text-default-500">겁화 최저가</p>
-                                <div className="mt-1 text-sm"><GoldPrice price={(levelData?.damage ?? EMPTY_PRICE).price}/></div>
-                            </div>
-                            <div className="rounded-xl bg-default-50 px-3 py-2.5 dark:bg-white/[0.04]">
-                                <p className="text-xs text-default-500">작열 최저가</p>
-                                <div className="mt-1 text-sm"><GoldPrice price={(levelData?.cooldown ?? EMPTY_PRICE).price}/></div>
-                            </div>
-                        </div>
-                    </article>
-                );
-            })}
-        </div>
-    );
-}
-
 export default function GemPriceForm() {
     const isMobile = useMobileQuery();
     const router = useRouter();
@@ -315,7 +217,7 @@ export default function GemPriceForm() {
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                         <div>
                             <h1 className="text-xl font-bold">보석 시세</h1>
-                            <p className="mt-1 text-sm text-default-500">겁화와 작열 보석의 거래소 최저가를 한눈에 확인할 수 있습니다.</p>
+                            <p className="mt-1 text-sm text-default-500">광휘와 성휘 보석의 거래소 최저가를 확인할 수 있습니다.</p>
                         </div>
                         <div className="flex flex-col items-end gap-1.5">
                             <div className="flex flex-wrap items-center justify-end gap-2">
@@ -347,16 +249,7 @@ export default function GemPriceForm() {
                     </div>
                 </div>
 
-                {data ? (
-                    <>
-                        <DesktopPriceTable data={data}/>
-                        <MobilePriceCards data={data}/>
-                    </>
-                ) : (
-                    <div className="px-4 py-16 text-center text-sm text-default-500 sm:px-5">
-                        공용 보석 시세가 아직 준비되지 않았습니다.
-                    </div>
-                )}
+                <GemPriceCards data={data}/>
 
                 <div className="flex flex-col gap-1 border-t border-default-100 bg-default-50/70 px-4 py-3 text-xs dark:border-white/[0.06] dark:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between sm:px-5">
                     <p className="text-default-500">마지막 갱신 {updatedLabel}</p>

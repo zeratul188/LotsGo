@@ -1,7 +1,6 @@
-export const GEM_LEVELS = [5, 6, 7, 8, 9, 10] as const;
+export const GEM_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
 export type GemLevel = typeof GEM_LEVELS[number];
-export type GemKind = '겁화' | '작열';
 
 export type GemPrice = {
     price: number | null;
@@ -10,16 +9,10 @@ export type GemPrice = {
     name: string | null;
 };
 
-export type GemLevelPrice = {
-    lowestPrice: number | null;
-    damage: GemPrice;
-    cooldown: GemPrice;
-};
-
 export type GemPriceData = {
-    version: 1;
+    version: 2;
     updatedAt: number;
-    levels: Record<string, GemLevelPrice>;
+    levels: Record<string, GemPrice>;
 };
 
 export const EMPTY_GEM_PRICE: GemPrice = {
@@ -29,16 +22,13 @@ export const EMPTY_GEM_PRICE: GemPrice = {
     name: null
 };
 
-export function createEmptyGemLevelPrice(): GemLevelPrice {
-    return {
-        lowestPrice: null,
-        damage: { ...EMPTY_GEM_PRICE },
-        cooldown: { ...EMPTY_GEM_PRICE }
-    };
+export function gemNameForLevel(level: number): string {
+    return `${level}레벨 ${level <= 10 ? '광휘' : '성휘'}의 보석`;
 }
 
 function normalizePrice(value: unknown): number | null {
-    const price = Number(value);
+    if (typeof value !== 'number') return null;
+    const price = value;
     return Number.isFinite(price) && price > 0 ? price : null;
 }
 
@@ -61,30 +51,18 @@ export function normalizeGemPriceData(value: unknown): GemPriceData | null {
 
     const data = value as Record<string, unknown>;
     const updatedAt = Number(data.updatedAt);
-    if (data.version !== 1 || !Number.isFinite(updatedAt) || !data.levels || typeof data.levels !== 'object') {
+    if (data.version !== 2 || !Number.isFinite(updatedAt) || updatedAt <= 0
+        || !data.levels || typeof data.levels !== 'object') {
         return null;
     }
 
     const sourceLevels = data.levels as Record<string, unknown>;
-    const levels: Record<string, GemLevelPrice> = {};
+    const levels: Record<string, GemPrice> = {};
 
     for (const level of GEM_LEVELS) {
         const source = sourceLevels[String(level)];
-        const levelData = source && typeof source === 'object' ? source as Record<string, unknown> : {};
-        const damage = normalizeGemPrice(levelData.damage);
-        const cooldown = normalizeGemPrice(levelData.cooldown);
-        const prices = [damage.price, cooldown.price].filter((price): price is number => price !== null);
-
-        levels[String(level)] = {
-            lowestPrice: prices.length > 0 ? Math.min(...prices) : null,
-            damage,
-            cooldown
-        };
+        levels[String(level)] = normalizeGemPrice(source);
     }
 
-    return { version: 1, updatedAt, levels };
-}
-
-export function getGemPrice(levelData: GemLevelPrice, kind: GemKind): GemPrice {
-    return kind === '겁화' ? levelData.damage : levelData.cooldown;
+    return { version: 2, updatedAt, levels };
 }

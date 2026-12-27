@@ -365,16 +365,14 @@ type GemAuctionItem = {
   Name?: string,
   Icon?: string,
   Grade?: string,
-  AuctionInfo?: {
-    BuyPrice?: number
-  }
+  CurrentMinPrice?: number
 }
 
 type GemAuctionResponse = {
   Items?: GemAuctionItem[]
 }
 
-const GEM_LEVELS = [5, 6, 7, 8, 9, 10];
+const GEM_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const GEM_CATEGORY_CODE = 210000;
 
 function createEmptyGemPrice(): GemPriceValue {
@@ -382,7 +380,7 @@ function createEmptyGemPrice(): GemPriceValue {
 }
 
 function selectLowerGemPrice(current: GemPriceValue, item: GemAuctionItem): GemPriceValue {
-  const price = Number(item.AuctionInfo?.BuyPrice);
+  const price = Number(item.CurrentMinPrice);
   if (!Number.isFinite(price) || price <= 0) return current;
   if (current.price !== null && current.price <= price) return current;
 
@@ -394,18 +392,15 @@ function selectLowerGemPrice(current: GemPriceValue, item: GemAuctionItem): GemP
   };
 }
 
-async function loadScheduledGemAuctionPrice(apiKey: string, level: number, kind: '겁화' | '작열'): Promise<GemPriceValue> {
+async function loadScheduledGemMarketPrice(apiKey: string, level: number): Promise<GemPriceValue> {
+  const canonicalName = `${level}레벨 ${level <= 10 ? '광휘' : '성휘'}의 보석`;
   const response = await axios.post<GemAuctionResponse>(
-    'https://developer-lostark.game.onstove.com/auctions/items',
+    'https://developer-lostark.game.onstove.com/markets/items',
     {
-      Sort: 'BUY_PRICE',
+      Sort: 'CURRENT_MIN_PRICE',
       CategoryCode: GEM_CATEGORY_CODE,
-      CharacterClass: null,
-      ItemTier: 4,
-      ItemGrade: null,
-      ItemLevel: null,
-      ItemName: `${level}레벨 ${kind}의 보석`,
-      PageNo: 0,
+      ItemName: canonicalName,
+      PageNo: 1,
       SortCondition: 'ASC'
     },
     {
@@ -418,9 +413,10 @@ async function loadScheduledGemAuctionPrice(apiKey: string, level: number, kind:
     }
   );
 
-  let result = createEmptyGemPrice();
+  let result: GemPriceValue = { ...createEmptyGemPrice(), name: canonicalName };
 
   for (const item of response.data.Items ?? []) {
+    if (item.Name !== canonicalName) continue;
     result = selectLowerGemPrice(result, item);
   }
 
@@ -440,23 +436,13 @@ export const updateGemPrices = onSchedule({
 
   const entries = await Promise.all(
     GEM_LEVELS.map(async (level) => {
-      const [damage, cooldown] = await Promise.all([
-        loadScheduledGemAuctionPrice(apiKey, level, '겁화'),
-        loadScheduledGemAuctionPrice(apiKey, level, '작열')
-      ]);
-      const prices = [damage.price, cooldown.price]
-        .filter((price): price is number => price !== null);
-      return [String(level), {
-        lowestPrice: prices.length > 0 ? Math.min(...prices) : null,
-        damage,
-        cooldown
-      }] as const;
+      return [String(level), await loadScheduledGemMarketPrice(apiKey, level)] as const;
     })
   );
   const levels = Object.fromEntries(entries);
 
   await database.ref('/gem-prices/current').set({
-    version: 1,
+    version: 2,
     updatedAt: Date.now(),
     levels
   });
