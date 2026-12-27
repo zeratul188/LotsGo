@@ -1,5 +1,5 @@
 import { firestore } from "@/utiils/firebase";
-import { collection, doc, getDoc, getDocs, query, serverTimestamp, where, writeBatch } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, where } from "firebase/firestore";
 import { NextRequest, NextResponse } from "next/server";
 
 function normalizeCharacter(character: any) {
@@ -91,69 +91,94 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ error: '캐릭터 데이터가 저장 한도를 초과합니다.' }, { status: 413 });
         }
         const names = [...new Set<string>(expeditions.map((entry: any) => entry.nickname))];
-        const indexesByName = new Map<string, Awaited<ReturnType<typeof getDocs>>>();
-        const existingParents = new Map<string, ReturnType<typeof doc>>();
+        const indexesByName = new Map<string, ReturnType<typeof doc>[]>();
         for (const name of names) {
             const indexes = await getDocs(query(collection(firestore, 'expeditionIndexs'), where('nickname', '==', name)));
-            indexesByName.set(name, indexes);
-            for (const indexDoc of indexes.docs) {
-                const expeditionId = indexDoc.data().expeditionId;
-                if (typeof expeditionId !== 'string' || !expeditionId || existingParents.has(expeditionId)) continue;
-                const candidate = doc(firestore, 'expeditions', expeditionId);
-                if ((await getDoc(candidate)).exists()) existingParents.set(expeditionId, candidate);
+            const refs = indexes.docs.map((entry) => entry.ref);
+            const deterministicRef = doc(firestore, 'expeditionIndexs', encodeURIComponent(name));
+            if (!refs.some((ref) => ref.path === deterministicRef.path)) refs.push(deterministicRef);
+            indexesByName.set(name, refs);
+        }
+        const mergedRoster = await runTransaction(firestore, async (transaction) => {
+            const indexSnapshots = new Map<string, Awaited<ReturnType<typeof transaction.get>>[]>();
+            const parentIds = new Set<string>();
+            for (const name of names) {
+                const snapshots = await Promise.all(indexesByName.get(name)!.map((ref) => transaction.get(ref)));
+                indexSnapshots.set(name, snapshots);
+                for (const snapshot of snapshots) {
+                    const expeditionId = snapshot.data()?.expeditionId;
+                    if (typeof expeditionId === 'string' && expeditionId) parentIds.add(expeditionId);
+                }
             }
-        }
-        if (existingParents.size > 1) {
-            return NextResponse.json({ error: '서로 다른 원정대 캐시가 연결되어 있습니다.' }, { status: 409 });
-        }
-        let expeditionRef = existingParents.values().next().value ?? null;
-        if (!expeditionRef) {
+            const parentSnapshots = await Promise.all([...parentIds].map((id) => transaction.get(doc(firestore, 'expeditions', id))));
+            const validParents = parentSnapshots.filter((snapshot) => snapshot.exists());
+            if (validParents.length > 1) throw new Error('EXPEDITION_CONFLICT');
             const firstNickname = [...names].sort()[0];
-            expeditionRef = doc(firestore, 'expeditions', encodeURIComponent(firstNickname));
-        }
-        const existingExpedition = await getDoc(expeditionRef);
-        const previousMetadata = existingExpedition.data() ?? {};
-        const oldNames = Array.isArray(previousMetadata.expeditions)
-            ? previousMetadata.expeditions.map((entry: any) => entry?.nickname).filter((value: unknown) => typeof value === 'string')
-            : [];
-        if (existingExpedition.exists() && oldNames.length > 0 && !oldNames.some((name: string) => names.includes(name))) {
+            const expeditionRef = validParents[0]?.ref ?? doc(firestore, 'expeditions', encodeURIComponent(firstNickname));
+            const existingExpedition = validParents[0] ?? await transaction.get(expeditionRef);
+            const previousMetadata = existingExpedition.data() ?? {};
+            const previousRoster = Array.isArray(previousMetadata.expeditions) ? previousMetadata.expeditions : [];
+            const oldNames = previousRoster.map((entry: any) => entry?.nickname).filter((value: unknown) => typeof value === 'string');
+            if (existingExpedition.exists() && oldNames.length > 0 && !oldNames.some((name: string) => names.includes(name))) {
+                throw new Error('EXPEDITION_CONFLICT');
+            }
+            const cachedChildren = new Map<string, Awaited<ReturnType<typeof transaction.get>>>();
+            for (const name of names) {
+                cachedChildren.set(name, await transaction.get(doc(expeditionRef, 'expeditionCharacters', encodeURIComponent(name))));
+            }
+            const previousByName = new Map<string, any>(previousRoster
+                .filter((entry: any) => typeof entry?.nickname === 'string')
+                .map((entry: any) => [entry.nickname, entry]));
+            const merged = expeditions.map((entry: any) => {
+                const previous = previousByName.get(entry.nickname);
+                if (entry.nickname === nickname) return entry;
+                const cached = cachedChildren.get(entry.nickname)?.data() as Record<string, any> | undefined;
+                const cachedValue = Number(String(cached?.armory?.ArmoryProfile?.CombatPower
+                    ?? cached?.profile?.combatPower ?? cached?.character?.profile?.combatPower ?? 0).replaceAll(',', ''));
+                return {
+                    ...entry,
+                    combatPower: Number(entry.combatPower) > 0 ? entry.combatPower
+                        : Number(previous?.combatPower) > 0 ? previous.combatPower
+                        : Number.isFinite(cachedValue) && cachedValue > 0 ? cachedValue : 0,
+                    type: previous?.type ?? entry.type
+                };
+            });
+            if (names.length === 1 && previousRoster.length > 1) {
+                for (const previous of previousRoster) {
+                    if (typeof previous?.nickname === 'string' && previous.nickname !== nickname) merged.push(previous);
+                }
+            }
+            merged.sort((a: any, b: any) => Number(b.level ?? 0) - Number(a.level ?? 0));
+            const metadata: Record<string, unknown> = { ...previousMetadata, expeditions: merged };
+            delete metadata.titles;
+            delete metadata.attackPieces;
+            delete metadata.supportorPieces;
+            if (Buffer.byteLength(JSON.stringify(metadata), 'utf8') > 900 * 1024) throw new Error('EXPEDITION_TOO_LARGE');
+            let writeCount = 2;
+            for (const name of names) writeCount += 1 + indexSnapshots.get(name)!.filter((snapshot) =>
+                snapshot.exists() && snapshot.ref.path !== doc(firestore, 'expeditionIndexs', encodeURIComponent(name)).path).length;
+            if (writeCount > 450) throw new Error('EXPEDITION_TOO_LARGE');
+            transaction.set(expeditionRef, metadata);
+            transaction.set(doc(expeditionRef, 'expeditionCharacters', encodeURIComponent(nickname)), {
+                armory, schemaVersion: 2, date: serverTimestamp()
+            });
+            for (const name of names) {
+                const indexRef = doc(firestore, 'expeditionIndexs', encodeURIComponent(name));
+                for (const snapshot of indexSnapshots.get(name)!) {
+                    if (snapshot.exists() && snapshot.ref.path !== indexRef.path) transaction.delete(snapshot.ref);
+                }
+                transaction.set(indexRef, { expeditionId: expeditionRef.id, nickname: name });
+            }
+            return merged;
+        });
+        return NextResponse.json({ message: '데이터 저장에 성공하였습니다.', expeditions: mergedRoster });
+    } catch(error) {
+        if (error instanceof Error && error.message === 'EXPEDITION_CONFLICT') {
             return NextResponse.json({ error: '원정대 캐시 연결이 충돌합니다.' }, { status: 409 });
         }
-        const metadata: Record<string, unknown> = {
-            ...previousMetadata,
-            expeditions: names.length === 1 && oldNames.length > 1 ? previousMetadata.expeditions : expeditions
-        };
-        delete metadata.titles;
-        delete metadata.attackPieces;
-        delete metadata.supportorPieces;
-        if (Buffer.byteLength(JSON.stringify(metadata), 'utf8') > 900 * 1024) {
+        if (error instanceof Error && error.message === 'EXPEDITION_TOO_LARGE') {
             return NextResponse.json({ error: '원정대 데이터가 저장 한도를 초과합니다.' }, { status: 413 });
         }
-        const batch = writeBatch(firestore);
-        batch.set(expeditionRef, metadata);
-        const characterRef = doc(expeditionRef, 'expeditionCharacters', encodeURIComponent(nickname));
-        batch.set(characterRef, {
-            armory,
-            schemaVersion: 2,
-            date: serverTimestamp()
-        });
-        const expeditionId = expeditionRef.id;
-        let writeCount = 2;
-        for (const name of names) {
-            const matches = indexesByName.get(name)!;
-            const indexRef = doc(firestore, 'expeditionIndexs', encodeURIComponent(name));
-            for (const match of matches.docs) if (match.ref.path !== indexRef.path) {
-                batch.delete(match.ref);
-                writeCount++;
-            }
-            batch.set(indexRef, { expeditionId, nickname: name });
-            writeCount++;
-        }
-        if (writeCount > 450) return NextResponse.json({ error: '원정대 인덱스가 너무 많습니다.' }, { status: 413 });
-        await batch.commit();
-
-        return NextResponse.json({ message: '데이터 저장에 성공하였습니다.' });
-    } catch(error) {
         console.error(error);
         return NextResponse.json({ error: 'Failed load Database.' }, { status: 500 });
     }

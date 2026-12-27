@@ -220,32 +220,32 @@
     }, 
     "levels": [
         {
-            "level": 1770,
+            "level": 13000,
             "bg": "bg-[#FF6947] dark:bg-[#FF6947] text-white",
             "border": "border-[#FF6947] dark:border-[#FF6947]"
         },
         {
-            "level": 1750,
+            "level": 10000,
             "bg": "bg-[#bbbb71] dark:bg-[#ffffb5] text-white dark:text-black",
             "border": "border-[#bbbb71] dark:border-[#ffffb5]"
         },
         {
-            "level": 1730,
+            "level": 7000,
             "bg": "bg-[#9D71BD] dark:bg-[#9D71BD] text-white",
             "border": "border-[#9D71BD] dark:border-[#9D71BD]"
         },
         {
-            "level": 1720,
+            "level": 5000,
             "bg": "bg-[#6DD66D] dark:bg-[#6DD66D] text-white dark:text-black",
             "border": "border-[#6DD66D] dark:border-[#6DD66D]"
         },
         {
-            "level": 1700,
+            "level": 3000,
             "bg": "bg-[#FF82C8] dark:bg-[#FF82C8] text-white dark:text-black",
             "border": "border-[#FF82C8] dark:border-[#FF82C8]"
         },
         {
-            "level": 1640,
+            "level": 1900,
             "bg": "bg-[#28A0FF] dark:bg-[#28A0FF] text-white",
             "border": "border-[#28A0FF] dark:border-[#28A0FF]"
         },

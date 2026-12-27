@@ -94,11 +94,24 @@ async function loadArmory(nickname: string, forceRefresh: boolean) {
         } catch { /* 캐시 조회 실패 시 API에서 갱신합니다. */ }
     }
     const armory = await fetchLostark(nickname, 5) as Armory;
-    parseArmory(armory);
+    const characterInfo = parseArmory(armory);
     const expeditions = await fetchExpeditions(nickname);
-    if (!expeditions.some(item => item.nickname === nickname)) {
-        const profile = armory.ArmoryProfile;
-        if (profile?.CharacterName) expeditions.push({ nickname: profile.CharacterName, job: profile.CharacterClassName ?? '', server: profile.ServerName ?? '', level: toNumber(profile.ItemAvgLevel), combatPower: toNumber(profile.CombatPower), type: 'attack' });
+    const profile = armory.ArmoryProfile;
+    const currentCharacterIndex = expeditions.findIndex(item => item.nickname === nickname);
+    const currentCharacter: ExpeditionCharacterInfo = {
+        nickname: profile?.CharacterName ?? nickname,
+        job: profile?.CharacterClassName ?? characterInfo.profile.className,
+        server: profile?.ServerName ?? characterInfo.profile.server,
+        level: toNumber(profile?.ItemAvgLevel),
+        combatPower: toNumber(profile?.CombatPower),
+        type: characterInfo.profile.characterType === 'supportor' ? 'supportor' : 'attack'
+    };
+    if (currentCharacterIndex >= 0) {
+        expeditions[currentCharacterIndex] = currentCharacter;
+        expeditions.sort((a, b) => b.level - a.level);
+    } else if (profile?.CharacterName) {
+        expeditions.push(currentCharacter);
+        expeditions.sort((a, b) => b.level - a.level);
     }
     try {
         const save = await fetch('/api/characters', {
@@ -106,6 +119,10 @@ async function loadArmory(nickname: string, forceRefresh: boolean) {
             body: JSON.stringify({ nickname, armory, expeditions })
         });
         if (!save.ok) throw new Error('캐시 저장 실패');
+        const saved = await save.json();
+        if (Array.isArray(saved.expeditions)) {
+            return { armory, expeditions: saved.expeditions as ExpeditionCharacterInfo[] };
+        }
     } catch {
         addToast({ title: '캐릭터 저장 실패', description: '최신 정보는 표시되지만 캐시에 저장하지 못했습니다.', color: 'warning' });
     }

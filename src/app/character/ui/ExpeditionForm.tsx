@@ -52,7 +52,7 @@ function ExpeditionCharacterTable({ server, characters, columnIndex }: {
                         }}
                         className="cursor-pointer transition-colors hover:bg-default-50/80 focus-visible:bg-default-50/80 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary dark:hover:bg-white/[0.04] dark:focus-visible:bg-white/[0.04]"
                     >
-                        <td aria-hidden="true" className={clsx("p-0", getBgColorByLevels(character.level))}/>
+                        <td aria-hidden="true" className={clsx("p-0", getBgColorByLevels(character.combatPower))}/>
                         <td className="px-3 py-2.5">
                             <div className="flex min-w-0 items-center gap-2">
                                 <JobEmblemIcon job={character.job} size={26}/>
@@ -149,12 +149,12 @@ export function ExpeditionsComponent({ expeditions }: ExpeditionComponentProps) 
                             </div>
                             <div className="flex max-w-full min-w-0 items-center divide-x divide-default-200/80 overflow-x-auto scrollbar-hide dark:divide-white/10 sm:justify-end">
                                 {data.levels.map((item, idx) => {
-                                    const count = getCountByLevel(item.level, idx === 0 ? 9999 : data.levels[idx-1].level, serverCharacters);
+                                    const count = getCountByLevel(item.level, idx === 0 ? Number.POSITIVE_INFINITY : data.levels[idx-1].level, serverCharacters);
                                     if (count === 0) return null;
                                     return (
                                         <div key={item.level} className="flex shrink-0 items-center gap-1.5 px-2.5 first:pl-0 last:pr-0">
                                             <span aria-hidden="true" className={clsx("h-2 w-2 shrink-0 rounded-full", getBgColorByLevels(item.level))}/>
-                                            <span className="text-xs font-medium tabular-nums text-foreground">{item.level}+</span>
+                                            <span className="text-xs font-medium tabular-nums text-foreground">{idx === data.levels.length - 1 ? '0–1,899' : idx === 0 ? '13,000+' : `${item.level.toLocaleString()}–${(data.levels[idx - 1].level - 1).toLocaleString()}`}</span>
                                             <span className="text-xs tabular-nums text-default-500">{count}명</span>
                                         </div>
                                     );
@@ -181,7 +181,7 @@ export function ExpeditionsComponent({ expeditions }: ExpeditionComponentProps) 
                                 fullWidth
                                 className={clsx(
                                     "group border-2 bg-white text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md dark:bg-white/[0.035]",
-                                    getBorderColorByLevel(character.level)
+                                    getBorderColorByLevel(character.combatPower)
                                 )}
                                 onPress={() => handleSelectCharacter(character.nickname)}>
                                 <CardBody className="p-3.5">
@@ -192,7 +192,7 @@ export function ExpeditionsComponent({ expeditions }: ExpeditionComponentProps) 
                                         <div className="min-w-0 grow">
                                             <p className="truncate text-sm font-bold">{character.nickname}</p>
                                             <div className="mt-1 flex min-w-0 items-center gap-2">
-                                                <Chip size="sm" radius="full" variant="flat" className={clsx("h-5 shrink-0 font-semibold", getBgColorByLevels(character.level))}>
+                                                <Chip size="sm" radius="full" variant="flat" className={clsx("h-5 shrink-0 font-semibold", getBgColorByLevels(character.combatPower))}>
                                                     Lv.{character.level.toLocaleString()}
                                                 </Chip>
                                                 <p className="truncate text-xs text-default-500">{character.job}</p>
