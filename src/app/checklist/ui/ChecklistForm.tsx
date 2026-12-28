@@ -141,7 +141,6 @@ import CheckIcon from "@/Icons/CheckIcon";
 import CharacterIcon from "@/Icons/CharacterIcon";
 import BusIcon from "@/Icons/BusIcon";
 import JobEmblemIcon from "@/Icons/JobEmblemIcon";
-import AttackIcon from "@/Icons/AttackIcon";
 import GoldAnalysis from "./GoldAnalysis";
 import RaidIcon from "@/Icons/RaidIcon";
 import JobAvatar from "@/Icons/JobAvatar";
@@ -1350,7 +1349,7 @@ export function ChecklistComponent({
                                     <div className="flex grow flex-row md960:flex-col items-center">
                                         <div className="grow-1 w-full">
                                             <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs dark:[&>span]:text-sky-300">
-                                                <p className="flex min-w-0 items-center gap-1 truncate fadedtext">{character.job} · Lv.{character.level}<AttackIcon size={10} className="shrink-0"/><span className="text-danger">{(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span></p>
+                                                <p className="flex min-w-0 items-center gap-1 truncate fadedtext"><Chip size="sm" variant="flat" className="h-4 shrink-0 px-1 text-[10px]"><span className="flex items-center gap-1"><span>{character.level}</span><Divider orientation="vertical" className="h-2.5 bg-default-400"/><span className="font-semibold text-orange-600 dark:text-orange-400">{(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span></span></Chip> {character.job}</p>
                                                 {isAutoChecklistSharing && autoChecklistNickname === character.nickname ? (
                                                     <span className="shrink-0 font-medium text-primary">자동 체크 중...</span>
                                                 ) : null}

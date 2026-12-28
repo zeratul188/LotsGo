@@ -127,6 +127,7 @@ export function isExistPartyMember(userId: string | null, teams: TeamCharacter[]
 export type InvolvedCharacter = {
     nickname: string,
     level: number,
+    combatPower: number,
     server: string,
     job: string,
     isDisable: boolean
@@ -134,13 +135,15 @@ export type InvolvedCharacter = {
 type InvolvedSource = Pick<
     InvolvedCharacter,
     "nickname" | "job" | "level" | "server"
->
+> & { combatPower?: number }
 
 // 원정대 혹은 체크리스트 데이터 리스트 -> 체크박스 리스트
-export function toCheckData<T extends InvolvedSource>(list: T[], maxLevel: number): InvolvedCharacter[] {
-    return list.map(({nickname, job, level, server}) => {
-        const isDisable = level < maxLevel;
-        return { nickname, job, level, server, isDisable: isDisable }
+export function toCheckData<T extends InvolvedSource>(list: T[], minLevel: number, minCombatPower: number, otherList: InvolvedSource[] = []): InvolvedCharacter[] {
+    return list.map(({nickname, job, level, server, combatPower}) => {
+        const otherPower = otherList.find(character => character.nickname === nickname)?.combatPower;
+        const power = Number(combatPower) > 0 ? Number(combatPower) : Number(otherPower) || 0;
+        const isDisable = level < minLevel || power < minCombatPower;
+        return { nickname, job, level, combatPower: power, server, isDisable }
         
     });
 }

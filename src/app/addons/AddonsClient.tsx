@@ -44,7 +44,7 @@ export default function AddonsClient({ children }: { children: React.ReactNode }
     const pathname = usePathname();
 
     return (
-        <div className="min-h-[calc(100vh-65px)] p-5 w-full max-w-[1280px] mx-auto">
+        <div className="addons-layout w-full max-w-[1280px] flex-1 p-5 mx-auto">
             <div className="rounded-2xl border border-default-200 bg-white p-2 shadow-sm dark:border-white/10 dark:bg-[#171717]">
                 <nav aria-label="도구 메뉴" className="min-w-0 overflow-x-auto rounded-xl bg-gradient-to-r from-default-100 via-primary-50/80 to-default-100 scrollbar-hide dark:from-white/[0.05] dark:via-primary/10 dark:to-white/[0.05]">
                     <div className="flex w-max min-w-full gap-1 p-1">

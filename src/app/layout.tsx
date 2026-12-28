@@ -58,9 +58,11 @@ export default function RootLayout({
         <ClientOnly>
           <StoreClient>
             <Providers>
-              <Header/>
-              {children}
-              <Footer/>
+              <div className="flex w-full flex-1 flex-col">
+                <Header/>
+                {children}
+                <Footer/>
+              </div>
             </Providers>
           </StoreClient>
         </ClientOnly>

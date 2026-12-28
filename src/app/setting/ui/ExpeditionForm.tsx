@@ -113,6 +113,7 @@ export function ExpeditionsComponent() {
                             <TableHeader>
                                 <TableColumn>캐릭터</TableColumn>
                                 <TableColumn>아이템 레벨</TableColumn>
+                                <TableColumn>전투력</TableColumn>
                                 <TableColumn>대표 설정</TableColumn>
                                 <TableColumn>전투정보실</TableColumn>
                             </TableHeader>
@@ -131,6 +132,9 @@ export function ExpeditionsComponent() {
                                         </TableCell>
                                         <TableCell>
                                             <span className="font-semibold tabular-nums">Lv. {character.level}</span>
+                                        </TableCell>
+                                        <TableCell>
+                                            <span className="font-semibold tabular-nums">{character.combatPower.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
                                         </TableCell>
                                         <TableCell>
                                             <Switch
@@ -173,6 +177,7 @@ export function ExpeditionsComponent() {
                                         </div>
                                         <p className="mt-1 truncate text-xs text-default-500">{character.job} · {character.server}</p>
                                         <p className="mt-1 text-sm font-semibold tabular-nums">Lv. {character.level}</p>
+                                        <p className="mt-1 text-sm font-semibold tabular-nums">전투력 {character.combatPower.toLocaleString(undefined, { maximumFractionDigits: 2 })}</p>
                                     </div>
                                 </div>
                                 <div className="mt-3 flex items-center justify-between gap-2 border-t border-default-100 pt-3 dark:border-white/[0.06]">

@@ -38,6 +38,7 @@ import DeleteIcon from "@/app/icons/DeleteIcon";
 import { EditIcon } from "@/Icons/EditIcon";
 import PersonIcon from "@/Icons/PersonIcon";
 import JobEmblemIcon from "@/Icons/JobEmblemIcon";
+import AttackIcon from "@/Icons/AttackIcon";
 import { PartyCard } from "./PartyDndComponents";
 import SearchEmptyIcon from "@/Icons/SearchEmptyIcon";
 import AddIcon from "@/app/icons/AddIcon";
@@ -635,24 +636,33 @@ function InvolvedModal({ dispatch, partyId, members, userId, bosses, selectedPar
     );
     const characters = useMemo(
         () => {
-            const maxLevel = party ? getPartyContents(party).reduce((max, item) => {
+            const requirements = party ? getPartyContents(party).reduce((required, item) => {
                 const boss = getBossDataById(bosses, item.content);
-                return item.stages.reduce((stageMax, stage) => Math.max(stageMax, boss?.difficulty.find(d => d.stage === stage.stage && d.difficulty === stage.difficulty)?.level ?? 0), max);
-            }, 0) : 0;
+                if (!boss) return { ...required, invalid: true };
+                return item.stages.reduce((current, stage) => {
+                    if (stage.difficulty === '선택안함') return current;
+                    const mode = boss?.usesPartyModes ? 'party' : 'normal';
+                    const difficulty = boss?.difficulty.find(d => d.stage === stage.stage && d.difficulty === stage.difficulty && (d.mode ?? 'normal') === mode);
+                    if (!difficulty) return { ...current, invalid: true };
+                    return boss?.usesPartyModes
+                        ? { ...current, combatPower: Math.max(current.combatPower, difficulty.combatPower ?? 0) }
+                        : { ...current, level: Math.max(current.level, difficulty.level) };
+                }, required);
+            }, { level: 0, combatPower: 0, invalid: false }) : { level: 0, combatPower: 0, invalid: false };
             const findMember = members.find(m => m.id === userId);
             if (findMember) {
                 switch(tab) {
                     case 'expeditions':
-                        return toCheckData(findMember.expeditions, maxLevel);
+                        return toCheckData(findMember.expeditions, requirements.level, requirements.combatPower, findMember.checklist).map(character => ({ ...character, isDisable: character.isDisable || requirements.invalid }));
                     case 'checklist':
-                        return toCheckData(findMember.checklist, maxLevel);
+                        return toCheckData(findMember.checklist, requirements.level, requirements.combatPower, findMember.expeditions).map(character => ({ ...character, isDisable: character.isDisable || requirements.invalid }));
                     default:
                         return [];
                 }
             }
             else return [];
         },
-        [userId, members, tab, party]
+        [userId, members, tab, party, bosses]
     );
     const [selectedCharacter, setSelectedCharacter] = useState<InvolvedCharacter | null>(null);
 
@@ -759,7 +769,7 @@ function InvolvedModal({ dispatch, partyId, members, userId, bosses, selectedPar
                                                 setSelectedCharacter(character);
                                             }}>
                                             <div className="w-full flex flex-col">
-                                                <span className="fadedtext text-sm">@{character.server} · {character.job} · Lv.{character.level}</span>
+                                                <span className="flex flex-wrap items-center gap-1 text-sm"><span className="fadedtext">@{character.server} · {character.job} · Lv.{character.level} ·</span><span className="inline-flex items-center gap-0.5 font-semibold tabular-nums text-orange-600 dark:text-orange-400"><AttackIcon size={12}/>{character.combatPower.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span></span>
                                                 <span className="text-md">{character.nickname}</span>
                                             </div>
                                         </Checkbox>
@@ -837,9 +847,10 @@ function RaidContentsEditor({ bosses, contents, onChange }: { bosses: Boss[], co
     const index = Math.min(selectedIndex, contents.length - 1);
     const item = contents[index];
     const selectContent = (contentId: string) => {
+        const mode = bosses.find(boss => boss.id === contentId)?.usesPartyModes ? 'party' : 'normal';
         onChange(contents.map((entry, entryIndex) => entryIndex === index ? {
             content: contentId,
-            stages: getWeekStages(bosses, contentId).map(stage => ({ stage, difficulty: "선택안함" }))
+            stages: getWeekStages(bosses, contentId, mode).map(stage => ({ stage, difficulty: "선택안함" }))
         } : entry));
     };
     const selectDifficulty = (stageIndex: number, difficulty: string) => {
@@ -865,7 +876,7 @@ function RaidContentsEditor({ bosses, contents, onChange }: { bosses: Boss[], co
             {item.stages.map((stage, stageIndex) => <div key={stage.stage} className="rounded-xl border border-default-200 bg-white p-3 dark:border-white/10 dark:bg-[#171717]">
                 <h3 className="mb-2 text-sm font-bold">{stage.stage}관문 난이도</h3>
                 <Tabs fullWidth radius="lg" color="primary" selectedKey={stage.difficulty} onSelectionChange={key => selectDifficulty(stageIndex, String(key))} classNames={{ tabList: "bg-default-100 p-1 dark:bg-white/[0.06]", tabContent: "font-semibold" }}>
-                    {getDifficultyByStage(bosses, item.content, stage.stage).map(diff => <Tab key={diff} title={diff}/>)}
+                    {getDifficultyByStage(bosses, item.content, stage.stage, bosses.find(boss => boss.id === item.content)?.usesPartyModes ? 'party' : 'normal').map(diff => <Tab key={diff} title={diff}/>)}
                 </Tabs>
             </div>)}
         </div>

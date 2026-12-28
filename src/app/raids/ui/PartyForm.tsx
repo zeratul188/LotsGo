@@ -195,7 +195,7 @@ function MemberComponent({ index, member, bosses, party, contentOrder }: MemberC
                                 label={`숙제 ${completedHomework} / ${totalHomework} 완료`}
                                 size="sm"
                                 color="secondary"
-                                maxValue={totalHomework}
+                                maxValue={Math.max(1, totalHomework)}
                                 value={completedHomework}
                                 className="w-full"/>
                             <p className="mt-2 text-[11px] fadedtext">남은 숙제 {remainingHomework}개</p>
@@ -211,7 +211,7 @@ function MemberComponent({ index, member, bosses, party, contentOrder }: MemberC
                                 )}
                                 size="sm"
                                 color="warning"
-                                maxValue={totalGold}
+                                maxValue={Math.max(1, totalGold)}
                                 value={earnedGold}
                                 className="w-full"/>
                             <p className="mt-2 text-[11px] fadedtext">획득 가능한 골드 진행률</p>
@@ -297,7 +297,7 @@ function MemberComponent({ index, member, bosses, party, contentOrder }: MemberC
                                                 showValueLabel={getAllGoldByMemberCharacter(bosses, item)+item.otherGold > 0}
                                                 radius="sm"
                                                 value={getCompleteGoldByMemberCharacter(bosses, item)}
-                                                maxValue={getAllGoldByMemberCharacter(bosses, item)+item.otherGold}
+                                                maxValue={Math.max(1, getAllGoldByMemberCharacter(bosses, item)+item.otherGold)}
                                                 className="w-full min-[860px]:w-[220px]"/>
                                         </div>
                                     )}
@@ -576,7 +576,7 @@ function RemainContent({ member, bosses }: { member: RaidMember, bosses: Boss[] 
                     <Progress
                         size="sm"
                         color="primary"
-                        maxValue={contents.length}
+                        maxValue={Math.max(1, contents.length)}
                         value={completedContents}/>
                 </div>
             </div>

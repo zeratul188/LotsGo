@@ -2,14 +2,12 @@ import { SetStateFn } from "@/utiils/utils";
 import { Checklist, ChecklistContent, RaidMember } from "../../api/raids/members/route";
 import { addToast } from "@heroui/react";
 import { Boss } from "../../api/checklist/boss/route";
-import { collection, getDocs } from "firebase/firestore";
-import { firestore } from "@/utiils/firebase";
 import { Character } from "../../signup/signupFeat";
 import type { AppDispatch } from "../../store/store";
 import { changeSelectedRaid, initialMembers } from "../../store/partySlice";
 import { Raid, RemainCharacter } from "../model/types";
-import { getBossBoundCheckGold, getBossBoundGold, getBossCheckedGold, getBossGold } from "@/app/checklist/lib/checklistFeat";
-import { ChecklistItem } from "@/app/store/checklistSlice";
+import { getAllGoldCharacter, getCompleteBoundGoldCharacter, getCompleteGoldCharacter, getCompleteSharedGoldCharacter } from "@/app/checklist/lib/checklistFeat";
+import type { CheckCharacter, ChecklistItem } from "@/app/store/checklistSlice";
 
 // 선택한 파티 적용 함수
 export function applyChangeParty(
@@ -50,15 +48,14 @@ export async function loadPartyData(
 
 // 콘텐츠 정보 가져오기
 export async function loadBosses(setBosses: SetStateFn<Boss[]>) {
-    const snapshot = await getDocs(collection(firestore, 'boss'));
-    const bosses: Boss[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        name: doc.data().name,
-        simple: doc.data().simple ? doc.data().simple : '',
-        max: doc.data().max,
-        difficulty: doc.data().difficulty
-    }));
-    setBosses(bosses);
+    try {
+        const response = await fetch('/api/checklist/boss?view=checklist', { cache: 'no-store' });
+        if (!response.ok) throw new Error('콘텐츠를 불러오지 못했습니다.');
+        setBosses(await response.json() as Boss[]);
+    } catch {
+        setBosses([]);
+        addToast({ title: '콘텐츠 로딩 오류', description: '숙제 콘텐츠를 불러오지 못했습니다.', color: 'danger' });
+    }
 }
 
 // 대표 캐릭터 정보 가져오기
@@ -78,15 +75,15 @@ export type RemainContent = {
 // 남은 레이드 현황 데이터 반환
 export function getRemainContents(checklist: Checklist[], bosses: Boss[]): RemainContent[] {
     const list: RemainContent[] = [];
-    bosses.sort((a, b) => {
+    [...bosses].sort((a, b) => {
         const bDiff = bosses.find(boss => boss.name === b.name);
         const aDiff = bosses.find(boss => boss.name === a.name);
         let bValue = 0, aValue = 0;
         if (bDiff){
-            bValue = Math.min(...bDiff.difficulty.map(diff => diff.level));
+            bValue = bDiff.difficulty.length ? Math.min(...bDiff.difficulty.map(diff => diff.level)) : 0;
         }
         if (aDiff) {
-            aValue = Math.min(...aDiff.difficulty.map(diff => diff.level));
+            aValue = aDiff.difficulty.length ? Math.min(...aDiff.difficulty.map(diff => diff.level)) : 0;
         }
         return bValue - aValue;
     }).forEach(boss => {
@@ -145,83 +142,46 @@ export function printDifficulty(items: ChecklistItem[]): string {
     return result;
 }
 
-// 체크를 했는지 안했는지 확인 함수
-function isCheckHomework(content: ChecklistContent): boolean {
-    let isChecked = true;
-    if (content.items.length === 0) return false;
-    for (const item of content.items) {
-        if (!item.isCheck && !item.isDisable) {
-            isChecked = false;
-            break;
-        }
-    }
-    return isChecked;
+// 파티 응답의 contents를 숙제 페이지와 동일한 계산 형식으로 연결합니다.
+function asChecklistCharacter(bosses: Boss[], character: Checklist): CheckCharacter {
+    const contents = character.contents.map((content) => {
+        const boss = bosses.find((entry) => entry.name === content.name);
+        if (!boss?.usesPartyModes) return content;
+        const items = content.items.map((item) => {
+            if (item.mode === 'companion' || item.mode === 'party') return item;
+            const matches = boss.difficulty.filter((difficulty) => difficulty.difficulty === item.difficulty && difficulty.stage === item.stage);
+            if (matches.some((difficulty) => difficulty.mode === 'normal')) return item;
+            const fallback = matches.find((difficulty) => difficulty.mode === 'party');
+            return fallback ? { ...item, mode: fallback.mode } : item;
+        });
+        return { ...content, items };
+    });
+    return { ...character, checklist: contents } as unknown as CheckCharacter;
 }
 
-// 해당 맴버의 총 골드량 체크
 export function getAllGoldByMember(bosses: Boss[], checklist: Checklist[]): number {
-    let sum = 0;
-    sum = checklist
-        .filter(character => character.isGold)
-        .reduce((total, character) => {
-            const goldFromChecklist = character.contents
-                .filter(content => content.isGold)
-                .reduce((sum, item) => sum + getBossGold(bosses, item.name, item.items) + getBossBoundGold(bosses, item.name, item.items), 0);
-            return total + goldFromChecklist;
-        }, 0);
-    for (const character of checklist) sum += character.otherGold;
-    return sum;
+    return checklist.reduce((total, character) => total + getAllGoldByMemberCharacter(bosses, character) + character.otherGold, 0);
 }
 
-// 특정 캐릭터의 거래 가능 골드량 반환 함수
 export function getCompleteSharedGoldByMember(bosses: Boss[], character: Checklist): number {
-    let golds = character.isGold ? character.contents
-        .filter(content => content.isGold)
-        .reduce((total, content) => total + getBossCheckedGold(bosses, content.name, content.items), 0) : 0;
-    golds += character.contents
-        .filter(content => content.busGold !== 0 && content.isGold)
-        .reduce((total, content) => total + (isCheckHomework(content) ? content.busGold ?? 0 : 0), 0);
-    return golds;
+    return getCompleteSharedGoldCharacter(bosses, asChecklistCharacter(bosses, character));
 }
 
-// 특정 캐릭터의 귀속 골드량 반환 함수
 export function getCompleteBoundGoldByMember(bosses: Boss[], character: Checklist): number {
-    return character.isGold ? character.contents
-        .filter(content => content.isGold)
-        .reduce((total, content) => total + getBossBoundCheckGold(bosses, content.name, content.items), 0) : 0;
+    return getCompleteBoundGoldCharacter(bosses, asChecklistCharacter(bosses, character));
 }
 
-// 특정 캐릭터의 총 골드량 반환 함수
 export function getAllGoldByMemberCharacter(bosses: Boss[], character: Checklist): number {
-    let golds = character.isGold ? character.contents
-        .filter(content => content.isGold)
-        .reduce((total, content) => total + getBossGold(bosses, content.name, content.items) + getBossBoundGold(bosses, content.name, content.items), 0) : 0;
-    golds += character.contents
-        .filter(content => content.busGold !== 0 && content.busGold)
-        .reduce((total, content) => total + (content.busGold ?? 0), 0);
-    return golds;
+    return getAllGoldCharacter(bosses, asChecklistCharacter(bosses, character));
 }
 
-// 특정 캐릭터의 획득한 골드량 반환 함수
 export function getCompleteGoldByMemberCharacter(bosses: Boss[], character: Checklist): number {
-    return getCompleteSharedGoldByMember(bosses, character) + getCompleteBoundGoldByMember(bosses, character) + character.otherGold;
+    return getCompleteGoldCharacter(bosses, asChecklistCharacter(bosses, character)) + character.otherGold;
 }
 
-// 해당 맴버의 완료한 총 골드량 체크
 export function getHaveGoldByMember(bosses: Boss[], checklist: Checklist[]): number {
-    let sum = 0;
-    sum = checklist
-        .filter(character => character.isGold)
-        .reduce((total, character) => {
-            const goldFromChecklist = character.contents
-                .filter(item => item.isGold)
-                .reduce((sum, item) => sum + getBossCheckedGold(bosses, item.name, item.items) + getBossBoundCheckGold(bosses, item.name, item.items), 0);
-            return total + goldFromChecklist;
-        }, 0);
-    for (const character of checklist) sum += character.otherGold;
-    return sum;
+    return checklist.reduce((total, character) => total + getCompleteGoldByMemberCharacter(bosses, character), 0);
 }
-
 // 특정 보스가 있는 값만 가져오기
 export function getRemainContentsByCharacter(checklist: Checklist[], content: string, bosses: Boss[]): RemainCharacter[] {
     const contents: RemainCharacter[] = [];
