@@ -29,6 +29,45 @@ export type ChecklistContent = {
     items: ChecklistItem[]
 }
 
+function finiteNumber(value: unknown): number {
+    const number = Number(value);
+    return Number.isFinite(number) ? number : 0;
+}
+
+function toRaidMember(data: Record<string, any>): RaidMember {
+    return {
+        id: typeof data.id === 'string' ? data.id : '',
+        nickname: typeof data.character === 'string' ? data.character : '',
+        expeditions: Array.isArray(data.expeditions) ? data.expeditions : [],
+        checklist: (Array.isArray(data.checklist) ? data.checklist : []).filter((item: any) => item && typeof item === 'object').map((item: any) => ({
+            server: typeof item.server === 'string' ? item.server : '',
+            nickname: typeof item.nickname === 'string' ? item.nickname : '',
+            level: finiteNumber(item.level),
+            job: typeof item.job === 'string' ? item.job : '',
+            isGold: item.isGold === true,
+            otherGold: getOtherGoldTotal({
+                otherGold: finiteNumber(item.otherGold),
+                otherGoldRecords: Array.isArray(item.otherGoldRecords)
+                    ? item.otherGoldRecords.filter((record: any) => record && typeof record === 'object') : undefined
+            } as any),
+            contents: (Array.isArray(item.checklist) ? item.checklist : []).filter((content: any) => content && typeof content === 'object').map((content: any) => ({
+                name: typeof content.name === 'string' ? content.name : '',
+                isGold: content.isGold === true,
+                busGold: finiteNumber(content.busGold),
+                items: (Array.isArray(content.items) ? content.items : []).filter((stage: any) => stage && typeof stage === 'object').map((stage: any): ChecklistItem => ({
+                    difficulty: typeof stage.difficulty === 'string' ? stage.difficulty : '',
+                    stage: finiteNumber(stage.stage),
+                    mode: stage.mode === 'companion' || stage.mode === 'party' ? stage.mode : 'normal',
+                    isCheck: stage.isCheck === true,
+                    isDisable: stage.isDisable === true,
+                    isBonus: stage.isBonus === true,
+                    isBiweekly: stage.isBiweekly === true
+                }))
+            }))
+        }))
+    };
+}
+
 export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     
@@ -51,32 +90,7 @@ export async function GET(req: NextRequest) {
 
             snapshot.forEach(doc => {
                 const data = doc.data();
-                const member: RaidMember = {
-                    id: data.id,
-                    nickname: data.character,
-                    expeditions: data.expeditions,
-                    checklist: data.checklist ? data.checklist.map((item: any) => ({
-                        server: item.server,
-                        nickname: item.nickname,
-                        level: Number(item.level),
-                        job: item.job,
-                        isGold: item.isGold,
-                        otherGold: getOtherGoldTotal(item),
-                        contents: item.checklist.map((content: any) => ({
-                            name: content.name,
-                            isGold: content.isGold,
-                            busGold: content.busGold,
-                            items: content.items.map((stage: any) => ({
-                                difficulty: stage.difficulty,
-                                stage: stage.stage,
-                                isCheck: stage.isCheck,
-                                isDisable: stage.isDisable,
-                                isBonus: stage.isBonus,
-                                isBiweekly: stage.isBiweekly ?? false
-                            }))
-                        }))
-                    })) : []
-                }
+                const member = toRaidMember(data);
                 members.push(member);
             });
         }
@@ -97,31 +111,7 @@ export async function POST(req: NextRequest) {
         if (memberSnapshot.empty) throw new Error('MEMBER_NOT_FOUND');
         const memberDoc = memberSnapshot.docs[0];
         const memberData = memberDoc.data();
-        const member: RaidMember = {
-            id: memberData.id,
-            nickname: memberData.character,
-            expeditions: memberData.expeditions,
-            checklist: memberData.checklist ? memberData.checklist.map((item: any) => ({
-                server: item.server,
-                nickname: item.nickname,
-                level: Number(item.level),
-                job: item.job,
-                isGold: item.isGold,
-                otherGold: getOtherGoldTotal(item),
-                contents: item.checklist.map((content: any) => ({
-                    name: content.name,
-                    isGold: content.isGold,
-                    items: content.items.map((stage: any) => ({
-                        difficulty: stage.difficulty,
-                        stage: stage.stage,
-                        isCheck: stage.isCheck,
-                        isDisable: stage.isDisable,
-                        isBonus: stage.isBonus,
-                        isBiweekly: stage.isBiweekly ?? false
-                    }))
-                }))
-            })) : []
-        }
+        const member = toRaidMember(memberData);
         return NextResponse.json({ message: '데이터 수정이 정상적으로 처리되었습니다.', member: member }, { status: 200 });
     } catch (e: any) {
         if (e.message === "BODY_ERROR") {
