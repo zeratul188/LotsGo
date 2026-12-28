@@ -2,6 +2,7 @@ import { adminDB } from '@/utiils/firebaseAdmin';
 import { decrypt } from '@/utiils/crypto';
 import { loadGemPriceData } from '@/app/addons/gems/lib/gemPriceApi';
 import { loadGemPrices } from '@/app/addons/gems/lib/gemPriceServer';
+import { hasGemPrices } from '@/app/addons/gems/model/types';
 import jwt from 'jsonwebtoken';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -11,6 +12,9 @@ const SECRET_KEY = process.env.NEXT_PUBLIC_SECRET_KEY ?? 'null';
 export async function GET() {
     try {
         const data = await loadGemPrices();
+        if (!hasGemPrices(data)) {
+            return NextResponse.json({ code: 'GEM_PRICES_UNAVAILABLE', error: '공용 보석 시세를 확인할 수 없습니다.', data: null }, { status: 503 });
+        }
         return NextResponse.json({ data });
     } catch (error) {
         console.error('Failed to load shared gem prices', error);
@@ -56,6 +60,9 @@ export async function POST(req: NextRequest) {
         if (!apiKey) throw new Error('API_KEY_REQUIRED');
 
         const data = await loadGemPriceData(apiKey);
+        if (!hasGemPrices(data)) {
+            return NextResponse.json({ code: 'GEM_PRICES_UNAVAILABLE', error: '거래소에서 보석 가격을 가져오지 못했습니다.' }, { status: 502 });
+        }
         return NextResponse.json({ data });
     } catch (error) {
         const message = error instanceof Error ? error.message : '';
