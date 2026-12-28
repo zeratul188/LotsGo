@@ -837,9 +837,10 @@ function RaidContentsEditor({ bosses, contents, onChange }: { bosses: Boss[], co
     const index = Math.min(selectedIndex, contents.length - 1);
     const item = contents[index];
     const selectContent = (contentId: string) => {
+        const mode = bosses.find(boss => boss.id === contentId)?.usesPartyModes ? 'party' : 'normal';
         onChange(contents.map((entry, entryIndex) => entryIndex === index ? {
             content: contentId,
-            stages: getWeekStages(bosses, contentId).map(stage => ({ stage, difficulty: "선택안함" }))
+            stages: getWeekStages(bosses, contentId, mode).map(stage => ({ stage, difficulty: "선택안함" }))
         } : entry));
     };
     const selectDifficulty = (stageIndex: number, difficulty: string) => {
@@ -865,7 +866,7 @@ function RaidContentsEditor({ bosses, contents, onChange }: { bosses: Boss[], co
             {item.stages.map((stage, stageIndex) => <div key={stage.stage} className="rounded-xl border border-default-200 bg-white p-3 dark:border-white/10 dark:bg-[#171717]">
                 <h3 className="mb-2 text-sm font-bold">{stage.stage}관문 난이도</h3>
                 <Tabs fullWidth radius="lg" color="primary" selectedKey={stage.difficulty} onSelectionChange={key => selectDifficulty(stageIndex, String(key))} classNames={{ tabList: "bg-default-100 p-1 dark:bg-white/[0.06]", tabContent: "font-semibold" }}>
-                    {getDifficultyByStage(bosses, item.content, stage.stage).map(diff => <Tab key={diff} title={diff}/>)}
+                    {getDifficultyByStage(bosses, item.content, stage.stage, bosses.find(boss => boss.id === item.content)?.usesPartyModes ? 'party' : 'normal').map(diff => <Tab key={diff} title={diff}/>)}
                 </Tabs>
             </div>)}
         </div>
