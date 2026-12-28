@@ -420,6 +420,14 @@ async function loadScheduledGemMarketPrice(apiKey: string, level: number): Promi
     result = selectLowerGemPrice(result, item);
   }
 
+  if (result.price === null) {
+    functions.logger.warn('Gem market response has no matching price', {
+      level,
+      returnedItems: response.data.Items?.length ?? 0,
+      returnedNames: (response.data.Items ?? []).slice(0, 3).map(item => item.Name)
+    });
+  }
+
   return result;
 }
 
@@ -440,6 +448,17 @@ export const updateGemPrices = onSchedule({
     })
   );
   const levels = Object.fromEntries(entries);
+  const pricedLevels = Object.values(levels).filter(value => value.price !== null).length;
+  const missingLevels = GEM_LEVELS.filter(level => levels[String(level)].price === null);
+
+  // No prices at all indicates a failed refresh; individual levels may have no listings.
+  if (pricedLevels === 0) {
+    functions.logger.error('Gem price snapshot has no prices; keeping previous snapshot', {
+      pricedLevels,
+      missingLevels
+    });
+    throw new Error('Gem market API returned no prices');
+  }
 
   await database.ref('/gem-prices/current').set({
     version: 2,
@@ -449,6 +468,8 @@ export const updateGemPrices = onSchedule({
 
   functions.logger.info('Gem price snapshot updated', {
     levels: GEM_LEVELS.length,
+    pricedLevels,
+    missingLevels,
     schedule: 'Every 3 hours Asia/Seoul'
   });
 });

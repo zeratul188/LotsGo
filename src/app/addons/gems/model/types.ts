@@ -26,6 +26,13 @@ export function gemNameForLevel(level: number): string {
     return `${level}레벨 ${level <= 10 ? '광휘' : '성휘'}의 보석`;
 }
 
+export function hasGemPrices(data: GemPriceData | null): data is GemPriceData {
+    return data !== null && GEM_LEVELS.some(level => {
+        const price = data.levels[String(level)]?.price;
+        return typeof price === 'number' && Number.isFinite(price) && price > 0;
+    });
+}
+
 function normalizePrice(value: unknown): number | null {
     if (typeof value !== 'number') return null;
     const price = value;

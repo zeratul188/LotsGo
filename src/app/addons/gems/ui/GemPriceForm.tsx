@@ -18,6 +18,7 @@ import {
     GEM_LEVELS,
     GemPrice,
     GemPriceData,
+    hasGemPrices,
     normalizeGemPriceData
 } from '../model/types';
 
@@ -68,6 +69,7 @@ export default function GemPriceForm() {
     const hasApiKey = Boolean(useSelector((state: RootState) => state.login.user.apiKey));
     const [data, setData] = useState<GemPriceData | null>(null);
     const [dataSource, setDataSource] = useState<'shared' | 'personal'>('shared');
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [isLoadingPrices, setIsLoadingPrices] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
     const [cooldownUntil, setCooldownUntil] = useState(0);
@@ -87,10 +89,11 @@ export default function GemPriceForm() {
                         const cached = JSON.parse(raw) as { data?: unknown; expiresAt?: number };
                         if (typeof cached.expiresAt === 'number' && cached.expiresAt > Date.now()) {
                             const normalized = normalizeGemPriceData(cached.data);
-                            if (normalized) {
+                            if (hasGemPrices(normalized)) {
                                 if (!cancelled) {
                                     setData(normalized);
                                     setDataSource('personal');
+                                    setLoadError(null);
                                     setIsLoadingPrices(false);
                                 }
                                 return;
@@ -108,15 +111,17 @@ export default function GemPriceForm() {
                 const response = await fetch('/api/addons/gems/refresh', { cache: 'no-store' });
                 const body = await response.json().catch(() => ({}));
                 const normalized = normalizeGemPriceData(body.data);
-                if (!response.ok || !normalized) throw new Error('공용 보석 시세를 불러오지 못했습니다.');
+                if (!response.ok || !hasGemPrices(normalized)) throw new Error(body.error ?? '공용 보석 시세를 불러오지 못했습니다.');
                 if (!cancelled) {
                     setData(normalized);
                     setDataSource('shared');
+                    setLoadError(null);
                 }
             } catch (error) {
                 if (!cancelled) {
                     setData(null);
                     setDataSource('shared');
+                    setLoadError(error instanceof Error ? error.message : '공용 보석 시세를 불러오지 못했습니다.');
                 }
                 console.error('Failed to load shared gem prices', error);
             } finally {
@@ -190,10 +195,11 @@ export default function GemPriceForm() {
             }
 
             const normalized = normalizeGemPriceData(body.data);
-            if (!normalized || !userId) throw new Error('보석 시세 응답을 해석하지 못했습니다.');
+            if (!hasGemPrices(normalized) || !userId) throw new Error('보석 시세 응답을 해석하지 못했습니다.');
 
             setData(normalized);
             setDataSource('personal');
+            setLoadError(null);
             localStorage.setItem(getCacheKey(userId), JSON.stringify({
                 data: normalized,
                 expiresAt: normalized.updatedAt + PERSONAL_CACHE_MAX_AGE
@@ -249,12 +255,13 @@ export default function GemPriceForm() {
                     </div>
                 </div>
 
-                <GemPriceCards data={data}/>
+                {loadError && <p role="alert" className="mx-4 mt-4 rounded-lg bg-danger-50 p-3 text-sm text-danger dark:bg-danger-900/20 sm:mx-5">{loadError}</p>}
+                {(data || !loadError) && <GemPriceCards data={data}/>}
 
-                <div className="flex flex-col gap-1 border-t border-default-100 bg-default-50/70 px-4 py-3 text-xs dark:border-white/[0.06] dark:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                {data && <div className="flex flex-col gap-1 border-t border-default-100 bg-default-50/70 px-4 py-3 text-xs dark:border-white/[0.06] dark:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between sm:px-5">
                     <p className="text-default-500">마지막 갱신 {updatedLabel}</p>
                     <p className="font-medium text-secondary-600 dark:text-secondary-400">{sourceLabel}</p>
-                </div>
+                </div>}
             </section>
             {isMobile ? (
                 <div className="flex w-full justify-center px-4">
