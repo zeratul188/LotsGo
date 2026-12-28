@@ -10,6 +10,7 @@ const secretKey = process.env.NEXT_PUBLIC_SECRET_KEY ? process.env.NEXT_PUBLIC_S
 export type ExpeditionCharacter = {
     nickname: string,
     level: number,
+    combatPower: number,
     server: string,
     job: string,
     isCharacter: boolean
@@ -20,6 +21,7 @@ export function initialData(expedition: Character[], setExpedition: SetStateFn<E
         const isCharacter = character.nickname === characterName;
         const newChracter: ExpeditionCharacter = {
             ...character,
+            combatPower: Number(character.combatPower) || 0,
             isCharacter: isCharacter
         }
         cloneExpedition.push(newChracter);
@@ -79,6 +81,7 @@ export async function handleSelectCharacter(
             nickname: character.nickname,
             job: character.job,
             level: character.level,
+            combatPower: character.combatPower,
             server: character.server
         }
         newExpeditions.push(newChracter);
@@ -116,7 +119,11 @@ export function useClickUpdate(
     
     return async () => {
         setLoading(true);
-        const lostarkRes = await fetch(`/api/lostark?value=${nickname}&code=0&key=${decryptedApiKey}`);
+        const lostarkRes = await fetch('/api/lostark', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ value: nickname, code: 0, key: decryptedApiKey })
+        });
         if (!lostarkRes.ok) {
             if (lostarkRes.status === 503) {
                 addToast({
@@ -145,10 +152,32 @@ export function useClickUpdate(
                     const newCharacter: Character = {
                         nickname: item.CharacterName,
                         level: Number(item.ItemAvgLevel.replaceAll(',', '')),
+                        combatPower: 0,
                         server: item.ServerName,
                         job: item.CharacterClassName
                     }
                     newExpedition.push(newCharacter);
+                }
+                const previousPowers = new Map(storedUser?.expedition?.map(character => [character.nickname, Number(character.combatPower) || 0]));
+                let failedProfiles = 0;
+                for (let index = 0; index < newExpedition.length; index += 4) {
+                    await Promise.all(newExpedition.slice(index, index + 4).map(async (character) => {
+                        try {
+                            const response = await fetch('/api/lostark', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ value: character.nickname, code: 1, key: decryptedApiKey })
+                            });
+                            if (!response.ok) throw new Error('프로필 조회 실패');
+                            const profile = await response.json();
+                            const power = Number(String(profile?.CombatPower ?? '0').replaceAll(',', ''));
+                            if (!Number.isFinite(power) || power < 0 || profile?.CombatPower == null) throw new Error('전투력 조회 실패');
+                            character.combatPower = power;
+                        } catch {
+                            character.combatPower = previousPowers.get(character.nickname) ?? 0;
+                            failedProfiles++;
+                        }
+                    }));
                 }
                 newExpedition.sort((a, b) => b.level - a.level);
                 let newNickname = '';
@@ -159,8 +188,6 @@ export function useClickUpdate(
                     newNickname = nickname;
                 }
 
-                const userStr = sessionStorage.getItem('user');
-                const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
                 const id = storedUser.id;
                 const res = await fetch(`/api/auth/data`, {
                     method: 'POST',
@@ -186,6 +213,7 @@ export function useClickUpdate(
                         const isCharacter = character.nickname === newNickname;
                         const newChracter: ExpeditionCharacter = {
                             ...character,
+                            combatPower: Number(character.combatPower) || 0,
                             isCharacter: isCharacter
                         }
                         newSettingExpeditions.push(newChracter);
@@ -207,8 +235,8 @@ export function useClickUpdate(
                     }
                     addToast({
                         title: "갱신 완료",
-                        description: `캐릭터들의 정볼를 갱신하였습니다.`,
-                        color: "success"
+                        description: failedProfiles ? `${failedProfiles}명의 전투력은 조회에 실패해 기존 값을 유지했습니다.` : '캐릭터들의 정보를 갱신하였습니다.',
+                        color: failedProfiles ? "warning" : "success"
                     });
                 }
             }
