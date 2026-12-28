@@ -16,6 +16,7 @@ export type Checklist = {
     server: string,
     nickname: string,
     level: number,
+    combatPower: number,
     job: string,
     isGold: boolean,
     otherGold: number,
@@ -43,6 +44,7 @@ function toRaidMember(data: Record<string, any>): RaidMember {
             server: typeof item.server === 'string' ? item.server : '',
             nickname: typeof item.nickname === 'string' ? item.nickname : '',
             level: finiteNumber(item.level),
+            combatPower: finiteNumber(item.combatPower),
             job: typeof item.job === 'string' ? item.job : '',
             isGold: item.isGold === true,
             otherGold: getOtherGoldTotal({
