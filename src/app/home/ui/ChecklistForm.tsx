@@ -476,7 +476,7 @@ export default function ChecklistComponent() {
                                     <Checkbox
                                         size="sm"
                                         color="primary"
-                                        className="w-full border-t border-default-200/80 pt-2 dark:border-white/10 lg1200:w-auto lg1200:shrink-0 lg1200:border-l lg1200:border-t-0 lg1200:py-1 lg1200:pl-4"
+                                        className="!mx-0 w-full border-t border-default-200/80 pt-2 dark:border-white/10 lg1200:w-auto lg1200:shrink-0 lg1200:border-l lg1200:border-t-0 lg1200:py-1 lg1200:pl-4"
                                         classNames={{ label: "text-xs text-default-600 dark:text-default-300" }}
                                         isSelected={goldOnly}
                                         onValueChange={(isSelected) => {
