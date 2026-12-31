@@ -15,7 +15,7 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
     const [parties, setParties] = useState<Party[]>([]);
     const [loading, setLoading] = useState(true);
     const [deletingId, setDeletingId] = useState("");
-    const [updatingId, setUpdatingId] = useState("");
+    const [messageAction, setMessageAction] = useState<{ partyId: string; method: "POST" | "PUT" } | null>(null);
     const [error, setError] = useState("");
     const [search, setSearch] = useState("");
     const [content, setContent] = useState("");
@@ -23,6 +23,7 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
     const [messageCooldownUntil, setMessageCooldownUntil] = useState(0);
     const [now, setNow] = useState(0);
     const requestId = useRef(0);
+    const messageBusyRef = useRef(false);
     const cooldownKey = `discord-party-refresh-${guildId}`;
     const messageCooldownKey = `discord-party-message-refresh-${guildId}`;
 
@@ -105,13 +106,14 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
         } finally { setDeletingId(""); }
     };
 
-    const updateMessage = async (party: Party) => {
-        if (!party.canManage) return;
+    const changeMessage = async (party: Party, method: "POST" | "PUT") => {
         const nextAllowed = Number(localStorage.getItem(messageCooldownKey)) || 0;
-        if (updatingId || Date.now() < nextAllowed) return;
-        setUpdatingId(party.id);
+        if (!party.canManage || party.status !== "active" || loading || deletingId || messageBusyRef.current || Date.now() < nextAllowed) return;
+        messageBusyRef.current = true;
+        setMessageAction({ partyId: party.id, method });
+        let orphanMessageUrl: string | null = null;
         try {
-            const response = await fetch(`/api/integrations/discord/guilds/${guildId}/parties/${party.id}`, { method: "POST" });
+            const response = await fetch(`/api/integrations/discord/guilds/${guildId}/parties/${party.id}`, { method });
             const data = await response.json();
             if (response.status === 429) {
                 const until = Date.now() + 15_000;
@@ -119,17 +121,35 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
                 setMessageCooldownUntil(until);
                 setNow(Date.now());
             }
-            if (!response.ok) throw new Error(data.error ?? "메시지를 갱신하지 못했습니다.");
+            if (!response.ok) {
+                if (method === "PUT" && typeof data.orphanMessageUrl === "string" && /^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(data.orphanMessageUrl)) {
+                    orphanMessageUrl = data.orphanMessageUrl;
+                }
+                throw new Error(data.error ?? (method === "POST" ? "메시지를 갱신하지 못했습니다." : "메시지를 끌어올리지 못했습니다."));
+            }
             const until = Date.now() + 15_000;
             localStorage.setItem(messageCooldownKey, String(until));
             setMessageCooldownUntil(until);
             setNow(Date.now());
-            addToast(data.oldMessageRemovalFailed
-                ? { title: "새 모집 메시지를 게시했습니다.", description: "기존 메시지는 삭제하지 못해 남아 있습니다. 봇의 메시지 관리 권한을 확인해 주세요.", color: "warning" }
-                : { title: "모집 메시지를 갱신했습니다.", color: "success" });
+            if (method === "POST") {
+                addToast({ title: "모집 메시지를 갱신했습니다.", color: "success" });
+            } else {
+                addToast({ title: "모집 메시지를 끌어올렸습니다.", color: "success" });
+                if (data.oldMessageRemovalFailed) {
+                    addToast({ title: "기존 메시지를 삭제하지 못했습니다.", description: "봇의 메시지 관리 권한을 확인해 주세요.", color: "warning" });
+                }
+            }
         } catch (cause) {
-            addToast({ title: "갱신 실패", description: cause instanceof Error ? cause.message : "다시 시도해 주세요.", color: "danger" });
-        } finally { setUpdatingId(""); }
+            const message = cause instanceof Error ? cause.message : "다시 시도해 주세요.";
+            addToast({
+                title: method === "POST" ? "갱신 실패" : "끌어올리기 실패",
+                description: orphanMessageUrl ? <span>{message}<a href={orphanMessageUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block break-all underline">{orphanMessageUrl}</a></span> : message,
+                color: "danger"
+            });
+        } finally {
+            messageBusyRef.current = false;
+            setMessageAction(null);
+        }
     };
 
     return <div className="space-y-3">
@@ -139,9 +159,9 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
         {error && <p className="py-12 text-center text-sm text-danger">{error}</p>}
         {!loading && !error && !filteredParties.length && <div className="flex flex-col items-center justify-center gap-2 py-12 text-center text-sm text-default-500"><SearchEmptyIcon size={40} className="text-default-400"/><p>{parties.length ? "검색 조건에 맞는 파티가 없습니다." : "이 서버에 등록된 파티가 없습니다."}</p></div>}
         {filteredParties.length > 0 && <>
-        <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)_90px_84px] gap-3 px-4 text-xs font-semibold text-default-500 lg:grid"><span>제목</span><span>레이드 목록</span><span>일정</span><span>파티장</span><span>참여 인원</span><span>관리</span></div>
+        <div className="hidden grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)_90px_112px] gap-3 px-4 text-xs font-semibold text-default-500 lg:grid"><span>제목</span><span>레이드 목록</span><span>일정</span><span>파티장</span><span>참여 인원</span><span>관리</span></div>
         {filteredParties.map(party => <div key={party.id} className="overflow-hidden rounded-xl border border-default-200 dark:border-white/10">
-            <div className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)_90px_84px] lg:items-center">
+            <div className="grid gap-3 p-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1.3fr)_90px_112px] lg:items-center">
                 <p className="min-w-0 break-words font-semibold">{party.title}</p>
                 <div className="min-w-0 text-sm text-default-600 dark:text-default-400"><span className="text-xs text-default-400 lg:hidden">레이드</span>{party.bossNames.length ? party.bossNames.map((name, index) => <p key={`${name}-${index}`} className="break-words">{name}</p>) : <p>레이드 정보 없음</p>}</div>
                 <p className="min-w-0 break-words text-sm"><span className="mr-2 text-xs text-default-400 lg:hidden">일정</span>{party.dateText}</p>
@@ -154,8 +174,9 @@ export default function DiscordPartyList({ guildId }: { guildId: string }) {
                         <span className="w-full text-center text-xs text-default-500">{party.participants.length}/{party.maxParticipants}</span>
                     </div>
                     <div className="flex items-center gap-1">
-                        <Button isIconOnly size="sm" radius="full" color="primary" variant="flat" aria-label={`${party.title} 메시지 갱신`} title={!party.canManage ? "서버 관리자 또는 파티장만 갱신할 수 있습니다." : messageCooldownUntil > now ? `${Math.ceil((messageCooldownUntil - now) / 1000)}초 후 갱신 가능` : "메시지 갱신"} isLoading={updatingId === party.id} isDisabled={!party.canManage || party.status === "deleting" || !!deletingId || !!updatingId || messageCooldownUntil > now} onPress={() => void updateMessage(party)}><svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"/><path d="M8 10h7M8 13h5"/></svg></Button>
-                        <Button isIconOnly size="sm" radius="full" color="danger" variant="flat" aria-label={`${party.title} 삭제`} title={!party.canManage ? "서버 관리자 또는 파티장만 삭제할 수 있습니다." : "파티 삭제"} isLoading={deletingId === party.id} isDisabled={!party.canManage || !!updatingId} onPress={() => void remove(party)}><DeleteIcon/></Button>
+                        <Button isIconOnly size="sm" radius="full" color="primary" variant="flat" aria-label={`${party.title} 메시지 갱신`} title={!party.canManage ? "서버 관리자 또는 파티장만 갱신할 수 있습니다." : messageCooldownUntil > now ? `${Math.ceil((messageCooldownUntil - now) / 1000)}초 후 갱신 가능` : "메시지 갱신"} isLoading={messageAction?.partyId === party.id && messageAction?.method === "POST"} isDisabled={!party.canManage || party.status !== "active" || loading || !!deletingId || !!messageAction || messageCooldownUntil > now} onPress={() => void changeMessage(party, "POST")}><svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 0 1 10.5 4h2A7.5 7.5 0 0 1 20 11.5Z"/><path d="M8 10h7M8 13h5"/></svg></Button>
+                        <Button isIconOnly size="sm" radius="full" color="secondary" variant="flat" aria-label={`${party.title} 메시지 끌어올리기`} title={!party.canManage ? "서버 관리자 또는 파티장만 끌어올릴 수 있습니다." : messageCooldownUntil > now ? `${Math.ceil((messageCooldownUntil - now) / 1000)}초 후 끌어올리기 가능` : "메시지 끌어올리기 (새 메시지 게시)"} isLoading={messageAction?.partyId === party.id && messageAction?.method === "PUT"} isDisabled={!party.canManage || party.status !== "active" || loading || !!deletingId || !!messageAction || messageCooldownUntil > now} onPress={() => void changeMessage(party, "PUT")}><svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 17V5m-4 4 4-4 4 4M4 20h16"/></svg></Button>
+                        <Button isIconOnly size="sm" radius="full" color="danger" variant="flat" aria-label={`${party.title} 삭제`} title={!party.canManage ? "서버 관리자 또는 파티장만 삭제할 수 있습니다." : "파티 삭제"} isLoading={deletingId === party.id} isDisabled={!party.canManage || !!messageAction} onPress={() => void remove(party)}><DeleteIcon/></Button>
                     </div>
                 </div>
             </div>
