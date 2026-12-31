@@ -1,10 +1,9 @@
 'use client'
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import { useSelector } from "react-redux";
 import { Button, Input } from "@heroui/react";
-import { SetStateFn, useMobileQuery } from "@/utiils/utils";
+import { SetStateFn } from "@/utiils/utils";
 import JobEmblemIcon from "@/Icons/JobEmblemIcon";
 import type { RootState } from "../../store/store";
 import type { Character } from "../../store/loginSlice";
@@ -19,8 +18,6 @@ type SearchComponentProps = {
 
 export function SearchComponent({ setSearched, setLoading, setNickname }: SearchComponentProps) {
     const [search, setSearch] = useState('');
-    const router = useRouter();
-    const isMobile = useMobileQuery();
 
     const searchCharacter = () => {
         handleSearch(search, setSearched, setLoading, setNickname);
@@ -63,26 +60,6 @@ export function SearchComponent({ setSearched, setLoading, setNickname }: Search
                     </Button>
                 </div>
                 <p className="mt-2 text-xs text-default-400">캐릭터명을 입력한 뒤 Enter 키를 눌러도 검색할 수 있습니다.</p>
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                    <Button
-                        fullWidth={isMobile}
-                        size="sm"
-                        radius="lg"
-                        color="default"
-                        variant="flat"
-                        onPress={() => router.push('/character/characterlist')}>
-                        원정대 모아보기
-                    </Button>
-                    <Button
-                        fullWidth={isMobile}
-                        size="sm"
-                        radius="lg"
-                        color="default"
-                        variant="flat"
-                        onPress={() => router.push('/character/compare')}>
-                        캐릭터 비교
-                    </Button>
-                </div>
             </div>
         </section>
     )

@@ -503,6 +503,18 @@ function getEngraving(datas: any[] | null): Engraving[] {
     return engravings;
 }
 
+function getArkPassiveTooltipDescription(tooltip: unknown): string {
+    try {
+        const parsed = typeof tooltip === 'string' ? JSON.parse(tooltip) : tooltip;
+        const value = parsed && typeof parsed === 'object' ? parsed.Element_002?.value : null;
+        return typeof value === 'string'
+            ? getParsedText(value.replace(/\|+/g, '').replace(/<br\s*\/?>/gi, '\n')).trim()
+            : '';
+    } catch {
+        return '';
+    }
+}
+
 //아크패시브 데이터 가져오기
 function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
     const points: ArkpassivePoint[] = [];
@@ -518,7 +530,8 @@ function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
                 styles.push({
                     name: typeof style.Name === 'string' ? style.Name : '',
                     icon: typeof style.Icon === 'string' ? style.Icon : '',
-                    isLearned: style.IsLearned === true
+                    isLearned: style.IsLearned === true,
+                    description: getArkPassiveTooltipDescription(style.Tooltip ?? style.ToolTip)
                 });
             }
         }
@@ -529,7 +542,8 @@ function getArkpassiveInfo(data: any | null): ArkpassiveInfo {
                 combatStats.push({
                     type: typeof stat.Name === 'string' ? stat.Name : '',
                     icon: typeof stat.Icon === 'string' ? stat.Icon : '',
-                    point: Number.isFinite(point) ? point : 0
+                    point: Number.isFinite(point) ? point : 0,
+                    description: getArkPassiveTooltipDescription(stat.ToolTip ?? stat.Tooltip)
                 });
             }
         }
@@ -590,7 +604,11 @@ export function getSkillInfo( file: CharacterFile, gems: Gem[]): SkillInfo {
     let skills: Skill[] = [];
     if (Array.isArray(datas)) {
         for (const item of datas) {
-            if (item && typeof item === 'object' && Number(item.Level) > 1) {
+            if (item && typeof item === 'object') {
+                const level = toNumber(item.Level);
+                const skillName = typeof item.Name === 'string' ? item.Name.trim() : '';
+                const linkedGems = skillName ? gems.filter(gem => gem.skillStr.includes(skillName)) : [];
+                if (level <= 1 && toNumber(item.SkillType) !== 1 && linkedGems.length === 0) continue;
                 let parsedTooltip: Record<string, unknown> = {};
                 try {
                     const parsed = typeof item.Tooltip === 'string' ? JSON.parse(item.Tooltip) : item.Tooltip;
@@ -614,19 +632,17 @@ export function getSkillInfo( file: CharacterFile, gems: Gem[]): SkillInfo {
                 }
                 let attackGem: Gem | null = null;
                 let timeGem: Gem | null = null;
-                for (const gem of gems) {
-                    if (typeof item.Name === 'string' && gem.skillStr.includes(item.Name)) {
-                        if (gem.slotType === 'damage' || (!gem.slotType && (gem.skillStr.includes('피해') || gem.skillStr.includes('지원')))) {
-                            attackGem = gem;
-                        } else if (gem.slotType === 'haste' || (!gem.slotType && gem.skillStr.includes('재사용 대기시간'))) {
-                            timeGem = gem;
-                        }
+                for (const gem of linkedGems) {
+                    if (gem.slotType === 'damage' || (!gem.slotType && (gem.skillStr.includes('피해') || gem.skillStr.includes('지원')))) {
+                        attackGem = gem;
+                    } else if (gem.slotType === 'haste' || (!gem.slotType && gem.skillStr.includes('재사용 대기시간'))) {
+                        timeGem = gem;
                     }
                 }
                 const newSkill: Skill = {
                     name: typeof item.Name === 'string' ? item.Name : '',
                     icon: typeof item.Icon === 'string' ? item.Icon : '',
-                    level: Number(item.Level),
+                    level,
                     type: typeof item.Type === 'string' ? item.Type : '',
                     isCounter: info.isCounter,
                     power: info.power,

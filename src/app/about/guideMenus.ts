@@ -60,12 +60,10 @@ export const guideCategories: GuideCategory[] = [
     {
         id: 'character',
         label: '전투정보실',
-        description: '캐릭터 정보와 비교',
+        description: '캐릭터 정보와 원정대',
         icon: 'character',
         items: [
             { label: '전투정보실 안내', href: '/about/character' },
-            { label: '원정대 모아보기', href: '/about/character/roster' },
-            { label: '캐릭터 비교', href: '/about/character/compare' },
         ],
     },
     {

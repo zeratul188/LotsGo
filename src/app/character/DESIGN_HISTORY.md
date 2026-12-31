@@ -20,7 +20,6 @@
 | 아바타 | `ui/AvatarForm.tsx` | 큰 이미지와 부위별 카드, 색상 표시. |
 | 원정대 | `ui/ExpeditionForm.tsx` | 서버별 그룹, 캐릭터 카드와 레벨 표시. |
 | 시뮬레이션 | `ui/CombatSimulatorForm.tsx` | 항목별 편집 메뉴, 변경 전후 수치 카드와 등급별 색상. |
-| 원정대 정보 | `ui/ExpeditionStatForm.tsx` | 원정대 캐릭터의 보석·특성·아크그리드 등 비교 카드. |
 
 ## 다시 사용할 시각 규칙
 

@@ -902,43 +902,49 @@ export function GemComponent({ info }: { info: CharacterInfo }) {
     const averageGemLevel = gems.length > 0
         ? gems.reduce((sum, gem) => sum + gem.level, 0) / gems.length
         : null;
-    const renderGem = (gem: (typeof gems)[number], index: number, type: 'attack' | 'cooldown') => (
-        <Popover key={`${type}-${gem.name}-${index}`} showArrow disableAnimation>
-            <PopoverTrigger>
-                <div className={clsx(
-                    "group flex w-[58px] cursor-pointer flex-col items-center overflow-hidden rounded-lg border bg-content1 transition-colors dark:bg-[#18181b]",
-                    type === 'attack'
-                        ? "border-danger/25 hover:border-danger/55"
-                        : "border-success/25 hover:border-success/55"
-                )}>
-                    <div className={`h-[56px] w-full overflow-hidden ${getBackgroundByGrade(gem.grade)}`}>
-                        <img
-                            src={gem.icon}
-                            alt="detail-gem-icon"
-                            className="h-full w-full object-cover"/>
+    const renderGem = (gem: (typeof gems)[number], index: number, type: 'attack' | 'cooldown') => {
+        const linkedSkill = info.skill.skills.find(skill => skill.attackGem === gem || skill.timeGem === gem);
+        const skillTrigger = () => <button type="button" aria-label={`${linkedSkill?.name} 스킬 보기`}
+            className="h-[30px] w-[30px] cursor-help overflow-hidden rounded-md border-2 border-content1 bg-content1 shadow-md focus-visible:outline-2 focus-visible:outline-primary">
+            <img src={linkedSkill?.icon} alt="" className="h-full w-full object-cover"/>
+        </button>;
+        return <div key={`${type}-${gem.name}-${index}`} className={clsx(
+            "group relative flex w-[58px] flex-col items-center rounded-lg border bg-content1 transition-colors dark:bg-[#18181b]",
+            type === 'attack' ? "border-danger/25 hover:border-danger/55" : "border-success/25 hover:border-success/55"
+        )}>
+            <Popover showArrow disableAnimation>
+                <PopoverTrigger>
+                    <button type="button" aria-label={`${gem.name} 보석 효과 보기`} className="w-full cursor-pointer focus-visible:outline-2 focus-visible:outline-primary">
+                        <div className={`h-[56px] w-full overflow-hidden rounded-t-lg ${getBackgroundByGrade(gem.grade)}`}>
+                            <img src={gem.icon} alt="detail-gem-icon" className="h-full w-full object-cover"/>
+                        </div>
+                        <div className={clsx(
+                            "flex w-full items-center justify-center rounded-b-lg px-1 py-1 text-[11px] font-bold text-orange-700 dark:text-orange-400",
+                            type === 'attack' ? "bg-danger/10" : "bg-success/10"
+                        )}>
+                            <span className="font-bold">{gem.level}</span>
+                            <span className="ml-0.5 font-normal">{getGemSimpleTailName(gem)}</span>
+                        </div>
+                    </button>
+                </PopoverTrigger>
+                <PopoverContent className={abilityPopoverClass}>
+                    <div className="max-w-[500px] p-2">
+                        <p className={`w-full text-center text-lg ${getColorTextByGrade(gem.grade)}`}>{gem.name}</p>
+                        <p className="mt-1 fadedtext">효과</p>
+                        <p>{gem.skillStr}</p>
+                        <p className="mt-2 fadedtext">추가 효과</p>
+                        <p>기본 공격력 {gem.attack.toFixed(1)}%</p>
                     </div>
-                    <div className={clsx(
-                        "flex w-full items-center justify-center px-1 py-1 text-[11px] font-bold text-orange-700 dark:text-orange-400",
-                        type === 'attack'
-                            ? "bg-danger/10"
-                            : "bg-success/10"
-                    )}>
-                        <span className="font-bold">{gem.level}</span>
-                        <span className="ml-0.5 font-normal">{getGemSimpleTailName(gem)}</span>
-                    </div>
-                </div>
-            </PopoverTrigger>
-            <PopoverContent className={abilityPopoverClass}>
-                <div className="max-w-[500px] p-2">
-                    <p className={`w-full text-center text-lg ${getColorTextByGrade(gem.grade)}`}>{gem.name}</p>
-                    <p className="mt-1 fadedtext">효과</p>
-                    <p>{gem.skillStr}</p>
-                    <p className="mt-2 fadedtext">추가 효과</p>
-                    <p>기본 공격력 {gem.attack.toFixed(1)}%</p>
-                </div>
-            </PopoverContent>
-        </Popover>
-    );
+                </PopoverContent>
+            </Popover>
+            <div className="absolute -right-2 -top-2 z-10">
+                {linkedSkill?.icon ? <>
+                    <div className="sm:hidden"><Popover placement="bottom" showArrow><PopoverTrigger>{skillTrigger()}</PopoverTrigger><PopoverContent className="px-3 py-2 text-sm">{linkedSkill.name}</PopoverContent></Popover></div>
+                    <div className="hidden sm:block"><Tooltip showArrow content={linkedSkill.name}>{skillTrigger()}</Tooltip></div>
+                </> : null}
+            </div>
+        </div>;
+    };
 
     return (
         <Card radius="lg" className={clsx("mt-5", abilityCardClass)}>

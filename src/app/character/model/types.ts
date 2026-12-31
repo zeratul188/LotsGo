@@ -184,12 +184,14 @@ export type ArkpassiveInfo = {
 export type ArkpassiveStyle = {
     name: string,
     icon: string,
-    isLearned: boolean
+    isLearned: boolean,
+    description?: string
 }
 export type ArkpassiveCombatStat = {
     type: string,
     icon: string,
-    point: number
+    point: number,
+    description?: string
 }
 export type ArkpassivePoint = {
     type: string,
