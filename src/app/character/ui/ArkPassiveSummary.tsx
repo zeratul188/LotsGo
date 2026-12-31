@@ -14,7 +14,7 @@ export default function ArkPassiveSummary({ info }: { info: CharacterInfo }) {
         <CardBody className="grid min-w-0 grid-cols-1 gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,3fr)_auto_minmax(0,2fr)] lg:gap-5">
             <fieldset className="min-w-0 rounded-xl border border-default-200 px-3 pb-4 pt-2 dark:border-white/10">
                 <legend className="px-2 text-xs font-medium text-default-500">아크패시브</legend>
-                {styles.length ? <div className="grid grid-cols-3 gap-3 sm:flex sm:justify-between">
+                {styles.length ? <div className="flex flex-wrap justify-center gap-x-8 gap-y-3 sm:gap-x-10">
                     {styles.map((style, index) => <div key={`${style.name}-${index}`} className="flex min-w-0 flex-col items-center gap-2 text-center">
                         <div className="flex h-[50px] w-[50px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-primary/20 bg-primary/10 dark:border-primary/30 dark:bg-primary/15">
                             {style.icon ? <img src={style.icon} alt="" className="h-full w-full object-contain"/> : <span className="text-default-400">—</span>}

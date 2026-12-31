@@ -35,6 +35,7 @@ export type AbilityItem = {
     refinementEffects: string[],
     magicEffects: string[],
     magicInfusionStage?: string,
+    bonusEffectPercent?: 3 | 6 | 10,
     refinementEffectColors?: (AbilityEffectColor | null)[],
     magicEffectColors?: (AbilityEffectColor | null)[]
 }

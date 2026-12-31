@@ -53,6 +53,7 @@ function parseItem(item: Record<string, any>, slot: string): AbilityItem {
     let honingLevel: number | null = null;
     let refinementStage: number | undefined;
     let magicInfusionStage: string | undefined;
+    let bonusEffectPercent: AbilityItem['bonusEffectPercent'];
     const refinementEffects: string[] = [];
     const magicEffects: string[] = [];
     const refinementEffectColors: (AbilityEffectColor | null)[] = [];
@@ -62,6 +63,11 @@ function parseItem(item: Record<string, any>, slot: string): AbilityItem {
         const value = section?.value;
         if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
         const heading = text(value.Element_000);
+        if (/추가\s*효과/.test(heading)) {
+            const percents = [...text(value.Element_001).matchAll(/(?:^|[^\d.-])\+?(10|6|3)(?:\.0+)?\s*%/g)]
+                .map((match) => Number(match[1]) as 3 | 6 | 10);
+            if (percents.length > 0) bonusEffectPercent = Math.max(bonusEffectPercent ?? 0, ...percents) as 3 | 6 | 10;
+        }
         if (/\[재련\]/.test(heading)) {
             const match = heading.match(/(\d+)\s*단계/);
             if (match) honingLevel = Number(match[1]);
@@ -95,6 +101,7 @@ function parseItem(item: Record<string, any>, slot: string): AbilityItem {
         refinementEffects,
         magicEffects,
         magicInfusionStage,
+        bonusEffectPercent,
         refinementEffectColors,
         magicEffectColors
     };

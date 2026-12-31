@@ -3,6 +3,7 @@ import { Card, CardBody, CardHeader, Popover, PopoverContent, PopoverTrigger, To
 import clsx from 'clsx';
 import { getBackgroundByGrade, getColorTextByGrade } from '@/utiils/utils';
 import type { AbilityEffectColor, AbilityItem, CharacterInfo } from '../model/types';
+import '../css/effects.css';
 
 const equipmentSlots = ['무기', '완갑', '투구', '견갑', '상의', '허리띠', '하의', '장갑'] as const;
 const accessorySlots = ['성물', '인장', '목걸이', '귀걸이1', '귀걸이2', '반지1', '반지2', '팔찌'] as const;
@@ -47,6 +48,29 @@ function RefinementDots({ slot, effects, colors }: { slot: string; effects: stri
     </>;
 }
 
+function AbilityItemIcon({ slot, item }: { slot: string; item: AbilityItem }) {
+    const icon = () => <div className={clsx('relative flex h-full w-full items-center justify-center overflow-hidden rounded-lg', getBackgroundByGrade(item.grade))}>
+        {item.icon ? <img src={item.icon} alt="" className="h-full w-full object-contain"/> : <span className="text-default-400">—</span>}
+    </div>;
+    const iconClass = 'relative h-[43px] w-[43px] shrink-0 sm:h-[50px] sm:w-[50px]';
+    if (!item.bonusEffectPercent) return <div className={clsx(iconClass, 'self-center')}>{icon()}</div>;
+
+    const effectLabel = `장비 기본 효과 +${item.bonusEffectPercent}%`;
+    const trigger = () => <button type="button" aria-label={`${slot} ${effectLabel} 보기`}
+        data-bonus-effect={item.bonusEffectPercent}
+        className={clsx(iconClass, 'ability-bonus-glow cursor-help rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary')}>
+        {icon()}
+    </button>;
+    return <>
+        <div className="self-center sm:hidden">
+            <Popover placement="bottom" showArrow><PopoverTrigger>{trigger()}</PopoverTrigger>
+                <PopoverContent className="border border-default-200 bg-content1 px-3 py-2 text-sm font-semibold text-foreground shadow-lg dark:border-white/10">{effectLabel}</PopoverContent>
+            </Popover>
+        </div>
+        <div className="hidden self-center sm:block"><Tooltip showArrow content={effectLabel}>{trigger()}</Tooltip></div>
+    </>;
+}
+
 function AbilitySlot({ slot, item, accessory }: { slot: string; item?: AbilityItem; accessory: boolean }) {
     if (!item) return <div className="flex items-center gap-3 rounded-xl border border-dashed border-default-200 bg-default-50/50 p-3 dark:border-white/10 dark:bg-white/[0.02]">
         <div className="flex h-[43px] w-[43px] shrink-0 items-center justify-center rounded-lg border border-default-200 bg-default-100 text-default-400 sm:h-[50px] sm:w-[50px] dark:border-white/10 dark:bg-white/[0.05]">—</div>
@@ -60,9 +84,7 @@ function AbilitySlot({ slot, item, accessory }: { slot: string; item?: AbilityIt
     return <div className={clsx('grid min-w-0 content-start items-start gap-2 rounded-xl border border-default-200 bg-default-50/50 p-2.5 dark:border-white/10 dark:bg-white/[0.025] sm:gap-3 sm:p-3', accessory
         ? 'grid-cols-[43px_minmax(0,1fr)_16px_minmax(0,1.1fr)] sm:grid-cols-[50px_minmax(0,1fr)_16px_minmax(0,1.1fr)]'
         : 'grid-cols-[43px_minmax(0,1fr)_16px] sm:grid-cols-[50px_minmax(0,1fr)_16px]')}>
-        <div className={clsx('flex h-[43px] w-[43px] shrink-0 self-center items-center justify-center overflow-hidden rounded-lg sm:h-[50px] sm:w-[50px]', getBackgroundByGrade(item.grade))}>
-            {item.icon ? <img src={item.icon} alt="" className="h-full w-full object-contain"/> : <span className="text-default-400">—</span>}
-        </div>
+        <AbilityItemIcon slot={slot} item={item}/>
         <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] font-semibold text-default-500 dark:text-white">
                 <span>{slot}</span>

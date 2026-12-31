@@ -528,3 +528,44 @@
     background-color: #18181b;
     color: #f4f4f5;
 }
+
+.ability-bonus-glow {
+    isolation: isolate;
+}
+
+.ability-bonus-glow[data-bonus-effect="3"] {
+    --ability-bonus-edge: #3b82f6;
+    --ability-bonus-halo: #60a5fa;
+}
+
+.ability-bonus-glow[data-bonus-effect="6"] {
+    --ability-bonus-edge: #eab308;
+    --ability-bonus-halo: #facc15;
+}
+
+.ability-bonus-glow[data-bonus-effect="10"] {
+    --ability-bonus-edge: linear-gradient(90deg, #3b82f6 0 50%, #eab308 50% 100%);
+    --ability-bonus-halo: linear-gradient(90deg, #60a5fa 0 50%, #facc15 50% 100%);
+}
+
+.ability-bonus-glow::before,
+.ability-bonus-glow::after {
+    position: absolute;
+    content: '';
+    border-radius: 11px;
+    pointer-events: none;
+}
+
+.ability-bonus-glow::before {
+    z-index: -1;
+    inset: -2px;
+    background: var(--ability-bonus-edge);
+}
+
+.ability-bonus-glow::after {
+    z-index: -2;
+    inset: -4px;
+    background: var(--ability-bonus-halo);
+    filter: blur(7px);
+    opacity: 0.9;
+}
