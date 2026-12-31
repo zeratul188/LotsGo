@@ -168,7 +168,8 @@ export function getIncompleteRaidStatuses(character: CheckCharacter, bosses: Bos
 
     character.checklist.forEach((checkItem) => {
         const items = Array.isArray(checkItem.items) ? checkItem.items : [];
-        const remainingStageCount = items.filter(item => !item.isDisable && !item.isCheck).length;
+        const remainingItems = items.filter(item => !item.isDisable && !item.isCheck);
+        const remainingStageCount = remainingItems.length;
         if (remainingStageCount === 0) return;
 
         const boss = bosses.find(item => item.name === checkItem.name);
@@ -182,10 +183,10 @@ export function getIncompleteRaidStatuses(character: CheckCharacter, bosses: Bos
         incompleteRaids.set(name, {
             name,
             remainingStageCount: (existingRaid?.remainingStageCount || 0) + remainingStageCount,
-            isGold: Boolean(existingRaid?.isGold || (character.isGold && checkItem.isGold)),
+            isGold: Boolean(existingRaid?.isGold || checkItem.isGold),
             stages: [
                 ...(existingRaid?.stages || []),
-                ...items.map(item => ({ stage: item.stage, difficulty: item.difficulty || '' }))
+                ...remainingItems.map(item => ({ stage: item.stage, difficulty: item.difficulty || '' }))
             ]
         });
     });

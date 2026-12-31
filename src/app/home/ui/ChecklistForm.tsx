@@ -19,8 +19,10 @@ import {
     getAllGolds,
     getBosses,
     getBackgroundByStage,
+    getBorderByStage,
     getCompleteChecklistByStage,
-    getHaveGolds
+    getHaveGolds,
+    getTextColorByDifficulty
 } from "../../checklist/lib/checklistFeat";
 import {
     Card,
@@ -29,6 +31,7 @@ import {
     Chip,
     CircularProgress,
     Checkbox,
+    Divider,
     Pagination,
     Progress,
     Select,
@@ -420,7 +423,16 @@ export default function ChecklistComponent() {
                                                         <img src="/icons/gold.png" alt="goldicon" className="h-[12px] w-[12px]"/>
                                                     ) : null}
                                                 </div>
-                                                <p className="text-xs fadedtext">{item.job} · Lv.{item.level.toLocaleString()}</p>
+                                                <p className="flex min-w-0 items-center gap-1 text-[11px] fadedtext">
+                                                    <Chip size="sm" variant="flat" className="h-4 shrink-0 px-1 text-[10px]">
+                                                        <span className="flex items-center gap-1">
+                                                            <span>{item.level.toLocaleString()}</span>
+                                                            <Divider orientation="vertical" className="h-2.5 bg-default-400"/>
+                                                            <span className="font-semibold text-orange-600 dark:text-orange-400">{(item.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                                                        </span>
+                                                    </Chip>
+                                                    <span className="truncate">{item.job}</span>
+                                                </p>
                                             </div>
                                         </div>
                                         <div className="flex w-full grow flex-col gap-3 sm:flex-row sm:overflow-x-auto scrollbar-hide">
@@ -504,7 +516,16 @@ export default function ChecklistComponent() {
                                                             <img src="/icons/gold.png" alt="goldicon" className="h-[12px] w-[12px] shrink-0"/>
                                                         ) : null}
                                                     </div>
-                                                    <p className="truncate text-[11px] fadedtext">Lv.{character.level.toLocaleString()} · {character.job}</p>
+                                                    <p className="flex min-w-0 items-center gap-1 text-[11px] fadedtext">
+                                                        <Chip size="sm" variant="flat" className="h-4 shrink-0 px-1 text-[10px]">
+                                                            <span className="flex items-center gap-1">
+                                                                <span>{character.level.toLocaleString()}</span>
+                                                                <Divider orientation="vertical" className="h-2.5 bg-default-400"/>
+                                                                <span className="font-semibold text-orange-600 dark:text-orange-400">{(character.combatPower ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                                                            </span>
+                                                        </Chip>
+                                                        <span className="truncate">{character.job}</span>
+                                                    </p>
                                                 </div>
                                             </div>
                                             <div className="flex min-w-0 grow flex-wrap gap-1.5">
@@ -513,25 +534,25 @@ export default function ChecklistComponent() {
                                                         key={raid.name}
                                                         size="sm"
                                                         radius="sm"
-                                                        color="danger"
+                                                        color={getTextColorByDifficulty(raid.stages[0]?.difficulty || '')}
                                                         variant="flat"
                                                         classNames={{
-                                                            base: "max-w-full border border-danger-100 bg-danger-50/80 dark:border-danger-500/20 dark:bg-danger-500/10",
-                                                            content: "truncate text-xs font-medium text-danger-600 dark:text-danger-300"
+                                                            base: clsx("h-auto max-w-full border", getBorderByStage(raid.stages[0]?.difficulty || '', false)),
+                                                            content: "flex min-w-0 flex-col items-center gap-1 px-1.5 py-1.5"
                                                         }}>
-                                                        <span className="flex min-w-0 items-center gap-1">
+                                                        <span className="flex max-w-full items-center justify-center gap-1">
+                                                            <span className="min-w-0 truncate text-center text-sm font-semibold">{raid.name}</span>
                                                             {raid.isGold ? <img src="/icons/gold.png" alt="골드 획득 가능" className="h-3 w-3 shrink-0"/> : null}
-                                                            <span className="truncate">{raid.name}</span>
-                                                            <span className="ml-1 flex shrink-0 items-center gap-1" aria-label={`${raid.stages.length}개 관문`}>
-                                                                {raid.stages.map((stage, index) => (
-                                                                    <span
-                                                                        key={`${stage.stage}-${index}`}
-                                                                        role="img"
-                                                                        aria-label={`${stage.stage}관문 ${stage.difficulty}`}
-                                                                        title={`${stage.stage}관문 · ${stage.difficulty}`}
-                                                                        className={clsx("h-2 w-2 rounded-full", getBackgroundByStage(stage.difficulty, false))}/>
-                                                                ))}
-                                                            </span>
+                                                        </span>
+                                                        <span className="flex items-center justify-center gap-1.5" aria-label={`${raid.stages.length}개 남은 관문`}>
+                                                            {raid.stages.map((stage, index) => (
+                                                                <span
+                                                                    key={`${stage.stage}-${index}`}
+                                                                    role="img"
+                                                                    aria-label={`${stage.stage}관문 ${stage.difficulty}`}
+                                                                    title={`${stage.stage}관문 · ${stage.difficulty}`}
+                                                                    className={clsx("h-2.5 w-2.5 shrink-0 rounded-full", getBackgroundByStage(stage.difficulty, false))}/>
+                                                            ))}
                                                         </span>
                                                     </Chip>
                                                 ))}
