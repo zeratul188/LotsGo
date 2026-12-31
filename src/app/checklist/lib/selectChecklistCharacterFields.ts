@@ -23,7 +23,7 @@ const characterFields: Record<keyof CheckCharacter, true> = {
     account: true
 };
 
-const dayFields = ['adventure', 'adventureRest', 'adventureUsing', 'adventureRestUses', 'quest', 'questBonus', 'questUsing'] as const;
+const dayFields = ['adventure', 'arkeBlessing', 'adventureRest', 'adventureUsing', 'adventureRestUses', 'quest', 'questBonus', 'questUsing'] as const;
 
 export function selectChecklistCharacterFields(value: unknown): CheckCharacter[] {
     if (!Array.isArray(value)) return [];

@@ -73,7 +73,7 @@ export async function POST(req: NextRequest) {
                     if (Number(current.daySchemaVersion ?? 1) >= 2) return normalizeChecklist(current.checklist);
                     const migrated = normalizeChecklist(current.checklist).map(character => ({
                         ...character,
-                        day: { adventure: 0, adventureRest: 0, adventureUsing: 0, adventureRestUses: [], quest: character.day.quest ?? 0, questBonus: character.day.questBonus ?? 0, questUsing: character.day.questUsing ?? 0 }
+                        day: { adventure: 0, arkeBlessing: character.day.arkeBlessing === true, adventureRest: 0, adventureUsing: 0, adventureRestUses: [], quest: character.day.quest ?? 0, questBonus: character.day.questBonus ?? 0, questUsing: character.day.questUsing ?? 0 }
                     }));
                     transaction.update(docRef, { checklist: selectChecklistCharacterFields(migrated), daySchemaVersion: 2 });
                     return migrated;
@@ -303,12 +303,22 @@ export async function POST(req: NextRequest) {
                 updatedChecklist[characterIndex].weeklist = weekList;
                 await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 삭제 또는 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
-            case 'save-rest':
+            case 'save-rest': {
                 characterIndex = body.characterIndex;
-                const newDay = body.day;
+                const newDay = body.day as Day | undefined;
+                if (!Number.isInteger(characterIndex) || characterIndex < 0 || characterIndex >= updatedChecklist.length
+                    || !newDay || typeof newDay !== 'object'
+                    || (newDay.arkeBlessing !== undefined && typeof newDay.arkeBlessing !== 'boolean')
+                    || typeof newDay.adventureRest !== 'number' || !Number.isFinite(newDay.adventureRest)
+                    || newDay.adventureRest < 0 || newDay.adventureRest > 10
+                    || !Number.isInteger(newDay.adventure ?? 0) || (newDay.adventure ?? 0) < 0
+                    || (newDay.adventure ?? 0) > (newDay.arkeBlessing === true ? 6 : 5)) {
+                    return NextResponse.json({ error: 'Invalid adventure rest settings.' }, { status: 400 });
+                }
                 updatedChecklist[characterIndex].day = newDay;
                 await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '휴식 게이지 저장이 정상적으로 처리도었습니다.' }, { status: 200 });
+            }
             case 'edit-day-list-item':
                 characterIndex = body.characterIndex;
                 const dayList = body.daylist;

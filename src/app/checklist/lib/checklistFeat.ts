@@ -169,6 +169,7 @@ export async function loadChecklist(
                 server: character.server,
                 day: {
                     adventure: 0,
+                    arkeBlessing: false,
                     adventureRest: 0,
                     adventureUsing: 0,
                     adventureRestUses: [],
@@ -295,7 +296,7 @@ export function useChangeBlessing(life: number, max: number, setBlessing: SetSta
 function initialWeekContents(level: number, bosses: Boss[], notImportedList: string[], combatPower = 0): Checklist[] {
     const character = {
         nickname: '', memo: '', level, combatPower, job: '', server: '',
-        day: { adventure: 0, adventureRest: 0, adventureUsing: 0, adventureRestUses: [], dungeon: 0, dungeonBouus: 0, dungeonUsing: 0, boss: 0, bossBonus: 0, bossUsing: 0, quest: 0, questBonus: 0, questUsing: 0 },
+        day: { adventure: 0, arkeBlessing: false, adventureRest: 0, adventureUsing: 0, adventureRestUses: [], dungeon: 0, dungeonBouus: 0, dungeonUsing: 0, boss: 0, bossBonus: 0, bossUsing: 0, quest: 0, questBonus: 0, questUsing: 0 },
         checklist: [], daylist: [], weeklist: [], isGold: true, otherGold: 0, otherGoldRecords: [], position: 0, account: '본계정'
     } as CheckCharacter;
     return buildAutoRegisteredChecklist([character], bosses, { autoDeleteUnselectedRaids: true })[0]?.checklist
@@ -717,7 +718,8 @@ export function useOnClickDayCheck(
         switch(type) {
             case '모험가 의뢰': {
                 const previousCount = updatedDay.adventure ?? 0;
-                const nextCount = targetCount ?? (previousCount === 5 ? 0 : 5);
+                const maxAdventure = updatedDay.arkeBlessing === true ? 6 : 5;
+                const nextCount = Math.max(0, Math.min(maxAdventure, targetCount ?? (previousCount >= maxAdventure ? 0 : maxAdventure)));
                 const rest = updatedDay.adventureRest ?? 0;
                 const usedSlots = updatedDay.adventureRestUses ?? Array.from({ length: updatedDay.adventureUsing ?? 0 }, (_, index) => index);
                 if (nextCount > previousCount) {
@@ -1258,15 +1260,24 @@ export function useOnClickSaveRestValue(
     dispatch: AppDispatch,
     setLoadingSave: SetStateFn<boolean>,
     adventureRest: number,
+    arkeBlessing: boolean,
     onClose: () => void
 ) {
     const userStr = sessionStorage.getItem('user');
     const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
     const id = storedUser ? storedUser.id : '';
     const prevDay = {...checklist[characterIndex].day};
+    const previousUsedSlots = prevDay.adventureRestUses ?? Array.from({ length: prevDay.adventureUsing ?? 0 }, (_, index) => index);
+    const nextAdventure = arkeBlessing ? (prevDay.adventure ?? 0) : Math.min(5, prevDay.adventure ?? 0);
+    const nextUsedSlots = previousUsedSlots.filter(slot => slot < nextAdventure);
+    const refundedRest = previousUsedSlots.length - nextUsedSlots.length;
     const newDay: Day = {
-        ...checklist[characterIndex].day,
-        adventureRest
+        ...prevDay,
+        adventure: nextAdventure,
+        arkeBlessing,
+        adventureRest: Math.min(10, adventureRest + refundedRest),
+        adventureUsing: nextUsedSlots.length,
+        adventureRestUses: nextUsedSlots
     }
     return async () => {
         setLoadingSave(true);
@@ -2142,6 +2153,7 @@ export async function handleAddCharacter(
                 server: item.server,
                 day: {
                     adventure: 0,
+                    arkeBlessing: false,
                     adventureRest: 0,
                     adventureUsing: 0,
                     adventureRestUses: [],
@@ -2725,13 +2737,14 @@ export async function handleResetChecklist(
 
             let newQuestBonus = currentQuestBonus + (3 - quest) * 10;
             newQuestBonus = Math.min(newQuestBonus, 100);
-            const newAdventureRest = Math.min(10, (day.adventureRest ?? 0) + (5 - (day.adventure ?? 0)) * 0.5);
+            const newAdventureRest = Math.min(10, (day.adventureRest ?? 0) + Math.max(0, 5 - Math.min(5, day.adventure ?? 0)) * 0.5);
             const checklistSection = Array.isArray(section.checklist) ? section.checklist : [];
             const weeklist = Array.isArray(section.weeklist) ? section.weeklist : [];
             const updatedSection = {
                 ...section,
                 day: {
                     adventure: 0,
+                    arkeBlessing: day.arkeBlessing === true,
                     adventureRest: newAdventureRest,
                     adventureUsing: 0,
                     adventureRestUses: [],

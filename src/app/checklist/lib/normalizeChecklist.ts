@@ -8,6 +8,7 @@ export function normalizeChecklist(value: unknown): CheckCharacter[] {
         const item = rawItem as Partial<CheckCharacter>;
         const defaultDay: Day = {
             adventure: 0,
+            arkeBlessing: false,
             adventureRest: 0,
             adventureUsing: 0,
             adventureRestUses: [],
@@ -43,9 +44,9 @@ export function normalizeChecklist(value: unknown): CheckCharacter[] {
                 : 0,
             job: item.job ?? '',
             server: item.server ?? '',
-            day: { ...defaultDay, ...(item.day ?? {}), adventureRestUses: Array.isArray(item.day?.adventureRestUses)
+            day: { ...defaultDay, ...(item.day ?? {}), arkeBlessing: item.day?.arkeBlessing === true, adventureRestUses: Array.isArray(item.day?.adventureRestUses)
                 ? item.day.adventureRestUses
-                : Array.from({ length: Math.min(5, Math.max(0, item.day?.adventureUsing ?? 0)) }, (_, index) => index) },
+                : Array.from({ length: Math.min(item.day?.arkeBlessing === true ? 6 : 5, Math.max(0, item.day?.adventureUsing ?? 0)) }, (_, index) => index) },
             daylist: item.daylist ?? [],
             checklist: Array.isArray(item.checklist) ? item.checklist.map((entry) => ({
                 ...entry,

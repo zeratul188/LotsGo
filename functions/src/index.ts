@@ -298,6 +298,7 @@ export const resetDayChecklist = onRequest({
                 ...section,
                 day: {
                     adventure: 0,
+                    arkeBlessing: day.arkeBlessing === true,
                     adventureRest: newAdventureRest,
                     adventureUsing: 0,
                     adventureRestUses: [],

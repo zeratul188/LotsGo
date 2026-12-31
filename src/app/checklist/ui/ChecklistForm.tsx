@@ -2444,14 +2444,15 @@ export function SettingButton({
 function AdventureCheckButton({ checklist, character, dispatch }: { checklist: CheckCharacter[], character: CheckCharacter, dispatch: AppDispatch }) {
     const completed = character.day.adventure ?? 0;
     const rest = character.day.adventureRest ?? 0;
-    const toggleAll = useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === 5 ? 0 : 5);
-    return <AnimatedChecklistFrame color="warning-muted" isSelected={completed === 5} className="mt-2 w-full">
-        <div role="button" tabIndex={0} aria-label={`${character.nickname} 모험가 의뢰 전체 ${completed === 5 ? '해제' : '완료'}`}
+    const maxCount = character.day.arkeBlessing === true ? 6 : 5;
+    const toggleAll = useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === maxCount ? 0 : maxCount);
+    return <AnimatedChecklistFrame color="warning-muted" isSelected={completed === maxCount} className="mt-2 w-full">
+        <div role="button" tabIndex={0} aria-label={`${character.nickname} 모험가 의뢰 전체 ${completed === maxCount ? '해제' : '완료'}`}
             onClick={() => void toggleAll()} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); void toggleAll(); } }}
             className="cursor-pointer rounded-md px-2 py-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-warning">
-            <div className="flex items-center justify-between gap-2 text-sm font-medium"><span>모험가 의뢰 ({completed}/5)</span><span className="text-xs text-default-500">휴식 {rest.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span></div>
+            <div className="flex items-center justify-between gap-2 text-sm font-medium"><span>모험가 의뢰 ({completed}/{maxCount})</span><span className="text-xs text-default-500">휴식 {rest.toLocaleString(undefined, { maximumFractionDigits: 1 })}</span></div>
             <div className="mt-1 flex w-full items-center justify-between" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>
-                {Array.from({ length: 5 }, (_, index) => <Checkbox key={index} size="sm" color="warning" aria-label={`${character.nickname} 모험가 의뢰 ${index + 1}회`} isSelected={completed > index}
+                {Array.from({ length: maxCount }, (_, index) => <Checkbox key={index} size="sm" color="warning" aria-label={`${character.nickname} 모험가 의뢰 ${index + 1}회`} isSelected={completed > index}
                     onValueChange={() => void useOnClickDayCheck(checklist, character.nickname, '모험가 의뢰', character.day, dispatch, completed === index + 1 ? index : index + 1)()}/>)}
             </div>
         </div>
@@ -2633,6 +2634,7 @@ export function ChecklistModal({ isOpen, modalData, onOpenChange, checklist, dis
                                 <div className="w-full">
                                     {modalData.type === 'day' ?
                                         <DayModalContent
+                                            key={`${headerCharacter.nickname}-${isOpen}`}
                                             checklist={checklist}
                                             index={modalData.characterIndex}
                                             dispatch={dispatch}
@@ -2909,8 +2911,9 @@ type RestStatueComponentProps = {
 }
 function RestStatueComponent({ checklist, dispatch, index, onClose }: RestStatueComponentProps) {
     const [rest, setRest] = useState(checklist[index].day.adventureRest ?? 0);
+    const [arkeBlessing, setArkeBlessing] = useState(checklist[index].day.arkeBlessing === true);
     const [isLoadingSave, setLoadingSave] = useState(false);
-    const onClickSaveRest = useOnClickSaveRestValue(checklist, index, dispatch, setLoadingSave, rest, onClose);
+    const onClickSaveRest = useOnClickSaveRestValue(checklist, index, dispatch, setLoadingSave, rest, arkeBlessing, onClose);
     return (
         <div className="w-full space-y-4">
             <div className="rounded-xl border border-success-200/70 bg-success-50/30 p-4 dark:border-success-900/50 dark:bg-success-950/10">
@@ -2921,6 +2924,10 @@ function RestStatueComponent({ checklist, dispatch, index, onClose }: RestStatue
                         onPress={() => setRest(value => Math.max(0, value - 0.5))}>감소</Button>
                     <Button color="success" variant="flat" radius="md" size="sm" isDisabled={rest >= 10} className="grow"
                         onPress={() => setRest(value => Math.min(10, value + 0.5))}>증가</Button>
+                </div>
+                <div className="mt-4 border-t border-success-200/70 pt-4 dark:border-success-900/50">
+                    <Checkbox color="warning" isSelected={arkeBlessing} onValueChange={setArkeBlessing}>아르케의 축복 활성화</Checkbox>
+                    <p className="mt-1 text-xs text-default-500">활성화하면 모험가 의뢰를 6회까지 완료할 수 있습니다. 비활성화하면 6번째 완료가 해제됩니다.</p>
                 </div>
             </div>
             <Button fullWidth color="primary" radius="md" isLoading={isLoadingSave} className="font-medium" onPress={onClickSaveRest}>저장</Button>

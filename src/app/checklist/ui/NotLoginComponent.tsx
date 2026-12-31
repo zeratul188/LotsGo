@@ -296,23 +296,25 @@ function SettingButton({ size, checklist, setChecklist, characterIndex}: Setting
 function AdventureDemoButton({ character, index, setChecklist }: { character: CheckCharacter, index: number, setChecklist: SetStateFn<CheckCharacter[]> }) {
     const completed = character.day.adventure ?? 0;
     const rest = character.day.adventureRest ?? 0;
+    const maxCount = character.day.arkeBlessing === true ? 6 : 5;
     const changeCount = (nextCount: number) => setChecklist(previous => previous.map((item, itemIndex) => {
         if (itemIndex !== index) return item;
+        const targetCount = Math.max(0, Math.min(item.day.arkeBlessing === true ? 6 : 5, nextCount));
         const usedSlots = item.day.adventureRestUses ?? Array.from({ length: item.day.adventureUsing ?? 0 }, (_, slot) => slot);
         const currentRest = item.day.adventureRest ?? 0;
         const currentCount = item.day.adventure ?? 0;
-        const consumed = nextCount > currentCount ? Math.min(nextCount - currentCount, Math.floor(currentRest)) : 0;
-        const nextUsedSlots = nextCount > currentCount
+        const consumed = targetCount > currentCount ? Math.min(targetCount - currentCount, Math.floor(currentRest)) : 0;
+        const nextUsedSlots = targetCount > currentCount
             ? [...usedSlots, ...Array.from({ length: consumed }, (_, slot) => currentCount + slot)]
-            : usedSlots.filter(slot => slot < nextCount);
-        const refunded = nextCount < currentCount ? usedSlots.length - nextUsedSlots.length : 0;
-        return { ...item, day: { ...item.day, adventure: nextCount, adventureRest: Math.min(10, currentRest - consumed + refunded), adventureUsing: nextUsedSlots.length, adventureRestUses: nextUsedSlots } };
+            : usedSlots.filter(slot => slot < targetCount);
+        const refunded = targetCount < currentCount ? usedSlots.length - nextUsedSlots.length : 0;
+        return { ...item, day: { ...item.day, adventure: targetCount, adventureRest: Math.min(10, currentRest - consumed + refunded), adventureUsing: nextUsedSlots.length, adventureRestUses: nextUsedSlots } };
     }));
-    return <div role="button" tabIndex={0} onClick={() => changeCount(completed === 5 ? 0 : 5)}
-        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); changeCount(completed === 5 ? 0 : 5); } }}
-        className={clsx('mt-2 cursor-pointer rounded-lg border px-2 py-1.5', completed === 5 ? 'border-warning-300 bg-warning-50 dark:bg-warning-950/20' : 'border-transparent')}>
-        <div className="flex justify-between text-sm"><span>모험가 의뢰 ({completed}/5)</span><span>휴식 {rest}</span></div>
-        <div className="mt-1 flex w-full justify-between" onClick={event => event.stopPropagation()}>{Array.from({ length: 5 }, (_, slot) => <Checkbox key={slot} size="sm" color="warning" aria-label={`${slot + 1}회 완료`}
+    return <div role="button" tabIndex={0} onClick={() => changeCount(completed === maxCount ? 0 : maxCount)}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); changeCount(completed === maxCount ? 0 : maxCount); } }}
+        className={clsx('mt-2 cursor-pointer rounded-lg border px-2 py-1.5', completed === maxCount ? 'border-warning-300 bg-warning-50 dark:bg-warning-950/20' : 'border-transparent')}>
+        <div className="flex justify-between text-sm"><span>모험가 의뢰 ({completed}/{maxCount})</span><span>휴식 {rest}</span></div>
+        <div className="mt-1 flex w-full justify-between" onClick={event => event.stopPropagation()}>{Array.from({ length: maxCount }, (_, slot) => <Checkbox key={slot} size="sm" color="warning" aria-label={`${slot + 1}회 완료`}
             isSelected={completed > slot} onValueChange={() => changeCount(completed === slot + 1 ? slot : slot + 1)}/>)}</div>
     </div>;
 }

@@ -4,6 +4,7 @@ import { normalizeOtherGoldRecords } from "@/app/checklist/lib/otherGold"
 
 export type Day = {
     adventure?: number,
+    arkeBlessing?: boolean,
     adventureRest?: number,
     adventureUsing?: number,
     adventureRestUses?: number[],
