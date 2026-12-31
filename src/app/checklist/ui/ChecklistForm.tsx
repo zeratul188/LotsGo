@@ -10,6 +10,7 @@ import {
     Card, CardBody, CardHeader,
     Divider, 
     Progress, 
+    Slider,
     RadioProps, RadioGroup, Radio, cn,
     Tooltip,
     Chip,
@@ -2917,14 +2918,10 @@ function RestStatueComponent({ checklist, dispatch, index, onClose }: RestStatue
     return (
         <div className="w-full space-y-4">
             <div className="rounded-xl border border-success-200/70 bg-success-50/30 p-4 dark:border-success-900/50 dark:bg-success-950/10">
-                <Progress color="success" radius="md" value={rest} maxValue={10}
-                    label={<RestLabel value={rest} maxValue={10} title="모험가 의뢰"/>}/>
-                <div className="mt-3 flex w-full gap-2">
-                    <Button color="danger" variant="flat" radius="md" size="sm" isDisabled={rest <= 0} className="grow"
-                        onPress={() => setRest(value => Math.max(0, value - 0.5))}>감소</Button>
-                    <Button color="success" variant="flat" radius="md" size="sm" isDisabled={rest >= 10} className="grow"
-                        onPress={() => setRest(value => Math.min(10, value + 0.5))}>증가</Button>
-                </div>
+                <Slider label="모험가 의뢰 휴식 게이지" getValue={value => `${Array.isArray(value) ? value[0] : value} / 10`}
+                    color="success" size="md" minValue={0} maxValue={10} step={0.5}
+                    value={rest} onChange={value => setRest(Array.isArray(value) ? value[0] : value)}/>
+                <div className="mt-1 flex justify-between text-xs text-default-500"><span>0</span><span>10</span></div>
                 <div className="mt-4 border-t border-success-200/70 pt-4 dark:border-success-900/50">
                     <Checkbox color="warning" isSelected={arkeBlessing} onValueChange={setArkeBlessing}>아르케의 축복 활성화</Checkbox>
                     <p className="mt-1 text-xs text-default-500">활성화하면 모험가 의뢰를 6회까지 완료할 수 있습니다. 비활성화하면 6번째 완료가 해제됩니다.</p>
@@ -2934,16 +2931,6 @@ function RestStatueComponent({ checklist, dispatch, index, onClose }: RestStatue
         </div>
     );
 }
-// 휴식 게이지 프로그레스바 라벨
-type RestLabelProps = {
-    value: number,
-    maxValue : number,
-    title: string
-}
-function RestLabel({ value, maxValue, title }: RestLabelProps) {
-    return <span className="w-full">{title} : {value} / {maxValue}</span>;
-}
-
 // 주간 콘텐츠 추가 및 삭제 컴포넌트
 type WeekModalContentProps = {
     checklist: CheckCharacter[],
