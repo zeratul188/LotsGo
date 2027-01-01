@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function Character() {
-    return <CharacterClient/>
+    return <div className="min-h-[calc(100dvh-65px)]"><CharacterClient/></div>
 }

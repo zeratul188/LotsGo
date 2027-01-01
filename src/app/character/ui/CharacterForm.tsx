@@ -71,6 +71,7 @@ export function useCharacterForm() {
     const [isNothing, setNothing] = useState(false);
     const [isDisable, setDisable] = useState(false);
     const [isLoadingUpdate, setLoadingUpdate] = useState(false);
+    const [isSavingProfile, setSavingProfile] = useState(false);
     const [expeditions, setExpeditions] = useState<ExpeditionCharacterInfo[]>([]);
     const [isBadge, setBadge] = useState(false);
     const [attackPieces, setAttackPieces] = useState<CardPiece[]>([]);
@@ -85,6 +86,7 @@ export function useCharacterForm() {
         isNothing, setNothing,
         isDisable, setDisable,
         isLoadingUpdate, setLoadingUpdate,
+        isSavingProfile, setSavingProfile,
         expeditions, setExpeditions,
         isBadge, setBadge,
         attackPieces, setAttackPieces,

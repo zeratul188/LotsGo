@@ -20,6 +20,7 @@ import { PointComponent } from "./ui/PointForm";
 import { AvatarComponent } from "./ui/AvatarForm";
 import { ExpeditionsComponent } from "./ui/ExpeditionForm";
 import { CharacterHistory, getRecentCharacterHistory } from "./lib/history";
+import { useLoadingTask } from "../components/loading/LoadingProgress";
 
 function RefreshIcon({ className }: { className?: string }) {
     return (
@@ -53,6 +54,7 @@ function RefreshIcon({ className }: { className?: string }) {
 
 export default function CharacterClient() {
     const characterForm = useCharacterForm();
+    useLoadingTask("전투정보실 정보를 저장하는 중이에요", characterForm.isSavingProfile);
     const searchParams = useSearchParams();
     const nickname = searchParams.get('nickname');
     const isMobile = useMobileQuery();
@@ -119,6 +121,7 @@ export default function CharacterClient() {
         setNothing: characterForm.setNothing,
         setExpeditions: characterForm.setExpeditions,
         setBadge: characterForm.setBadge,
+        setSavingProfile: characterForm.setSavingProfile,
         setCharacterInfo: characterForm.setCharacterInfo,
         setTitles: characterForm.setTitles,
         setAttackPieces: characterForm.setAttackPieces,
@@ -126,13 +129,14 @@ export default function CharacterClient() {
     }
 
     useEffect(() => {
+        let isCurrent = true;
         if (characterForm.nickname !== '') {
             document.title = `${characterForm.nickname}님의 전투정보실`
-            const loadData = async () => await loadProfile(characterForm.nickname, loadProfileUI);
-            loadData();
+            void loadProfile(characterForm.nickname, loadProfileUI, () => isCurrent);
         } else {
             document.title = `전투정보실 · 로츠고 Lot's Go`
         }
+        return () => { isCurrent = false; };
     }, [characterForm.nickname]);
 
     const [inputSearch, setInputSearch] = useState('');
@@ -389,9 +393,9 @@ export default function CharacterClient() {
                             </div>
                         </div>
                     ) : (
-                        <div className="mt-8 flex w-full justify-center overflow-hidden px-4">
+                        <div className="mt-8 flex w-full justify-center px-4">
                             <div className="flex w-full max-w-[1240px] justify-center rounded-2xl bg-[#eeeeee] p-8 dark:bg-[#222222]">
-                                <div className="min-h-[60px] max-h-[80px] w-full max-w-[970px]">
+                                <div className="min-h-[100px] w-full max-w-[970px]">
                                     <LineAd isLoaded={true}/>
                                 </div>
                             </div>
