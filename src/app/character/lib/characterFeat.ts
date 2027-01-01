@@ -26,7 +26,7 @@ export type UpdatePayload = { nickname: string | null, expeditions: ExpeditionCh
 export type LoadProfileUI = {
     setSearched: SetStateFn<boolean>, setLoading: SetStateFn<boolean>, setNickname: SetStateFn<string>,
     setNothing: SetStateFn<boolean>, setExpeditions: SetStateFn<ExpeditionCharacterInfo[]>,
-    setBadge: SetStateFn<boolean>, setCharacterInfo: SetStateFn<CharacterInfo | null>,
+    setBadge: SetStateFn<boolean>, setSavingProfile: SetStateFn<boolean>, setCharacterInfo: SetStateFn<CharacterInfo | null>,
     setTitles: SetStateFn<string[]>, setAttackPieces: SetStateFn<CardPiece[]>, setSupporterPieces: SetStateFn<CardPiece[]>
 };
 
@@ -56,10 +56,14 @@ export function parseArmory(armory: Armory): CharacterInfo {
     return getCharacterInfoByFile(file, toNumber(profile.CombatPower));
 }
 
-async function fetchLostark(nickname: string, code: number): Promise<any> {
+function getLostarkKey(): string | null {
     const stored = sessionStorage.getItem('user');
     const user: LoginUser | null = stored ? JSON.parse(stored) : null;
-    const key = user?.apiKey ? decrypt(user.apiKey, process.env.NEXT_PUBLIC_SECRET_KEY ?? 'null') : null;
+    return user?.apiKey ? decrypt(user.apiKey, process.env.NEXT_PUBLIC_SECRET_KEY ?? 'null') : null;
+}
+
+async function fetchLostark(nickname: string, code: number): Promise<any> {
+    const key = getLostarkKey();
     const response = await fetch('/api/lostark', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -70,32 +74,45 @@ async function fetchLostark(nickname: string, code: number): Promise<any> {
 }
 
 async function fetchExpeditions(nickname: string): Promise<ExpeditionCharacterInfo[]> {
-    try {
-        const siblings = await fetchLostark(nickname, 0);
-        return (Array.isArray(siblings) ? siblings : []).map((item: any) => ({
-            nickname: item.CharacterName ?? '', job: item.CharacterClassName ?? '', server: item.ServerName ?? '',
-            level: toNumber(item.ItemAvgLevel), combatPower: 0, type: 'attack'
-        })).sort((a: ExpeditionCharacterInfo, b: ExpeditionCharacterInfo) => b.level - a.level);
-    } catch { return []; }
+    const siblings = await fetchLostark(nickname, 0);
+    if (!Array.isArray(siblings) || siblings.length === 0
+        || siblings.some((item: any) => !item || typeof item.CharacterName !== 'string' || !item.CharacterName.trim())
+        || new Set(siblings.map((item: any) => item.CharacterName)).size !== siblings.length
+        || !siblings.some((item: any) => item.CharacterName === nickname)) {
+        throw new Error('원정대 목록을 확인할 수 없습니다.');
+    }
+    return siblings.map((item: any) => ({
+        nickname: item.CharacterName, job: item.CharacterClassName ?? '', server: item.ServerName ?? '',
+        level: toNumber(item.ItemAvgLevel), combatPower: 0, type: 'attack'
+    })).sort((a: ExpeditionCharacterInfo, b: ExpeditionCharacterInfo) => b.level - a.level);
 }
 
-async function loadArmory(nickname: string, forceRefresh: boolean) {
+async function loadArmory(nickname: string, forceRefresh: boolean, onFreshArmory?: (info: CharacterInfo) => void, previousExpeditions: ExpeditionCharacterInfo[] = []) {
+    let fallbackExpeditions = previousExpeditions;
     if (!forceRefresh) {
         try {
             const response = await fetch(`/api/characters?nickname=${encodeURIComponent(nickname)}`);
             if (response.ok) {
                 const cached = await response.json();
+                if (Array.isArray(cached.expeditions)) fallbackExpeditions = cached.expeditions;
                 const age = cacheAge(cached.date);
                 if (cached.armory?.ArmoryProfile && Number.isFinite(age) && age >= 0 && age < 3 * 24 * 60 * 60 * 1000) {
-                    parseArmory(cached.armory);
-                    return { armory: cached.armory as Armory, expeditions: Array.isArray(cached.expeditions) ? cached.expeditions as ExpeditionCharacterInfo[] : [] };
+                    const info = parseArmory(cached.armory);
+                    return { info, expeditions: Array.isArray(cached.expeditions) ? cached.expeditions as ExpeditionCharacterInfo[] : [], saved: true };
                 }
             }
         } catch { /* 캐시 조회 실패 시 API에서 갱신합니다. */ }
     }
     const armory = await fetchLostark(nickname, 5) as Armory;
     const characterInfo = parseArmory(armory);
-    const expeditions = await fetchExpeditions(nickname);
+    onFreshArmory?.(characterInfo);
+    let expeditions: ExpeditionCharacterInfo[];
+    try {
+        expeditions = await fetchExpeditions(nickname);
+    } catch {
+        addToast({ title: '원정대 조회 실패', description: '최신 캐릭터 정보는 표시하지만 원정대 목록을 확인하지 못해 캐시를 저장하지 않았습니다.', color: 'warning' });
+        return { info: characterInfo, expeditions: fallbackExpeditions, saved: false };
+    }
     const profile = armory.ArmoryProfile;
     const currentCharacterIndex = expeditions.findIndex(item => item.nickname === nickname);
     const currentCharacter: ExpeditionCharacterInfo = {
@@ -114,19 +131,20 @@ async function loadArmory(nickname: string, forceRefresh: boolean) {
         expeditions.sort((a, b) => b.level - a.level);
     }
     try {
+        const key = getLostarkKey();
         const save = await fetch('/api/characters', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nickname, armory, expeditions })
+            body: JSON.stringify({ nickname, armory, expeditions, ...(key ? { key } : {}) })
         });
         if (!save.ok) throw new Error('캐시 저장 실패');
         const saved = await save.json();
         if (Array.isArray(saved.expeditions)) {
-            return { armory, expeditions: saved.expeditions as ExpeditionCharacterInfo[] };
+            return { info: characterInfo, expeditions: saved.expeditions as ExpeditionCharacterInfo[], saved: true };
         }
     } catch {
         addToast({ title: '캐릭터 저장 실패', description: '최신 정보는 표시되지만 캐시에 저장하지 못했습니다.', color: 'warning' });
     }
-    return { armory, expeditions };
+    return { info: characterInfo, expeditions, saved: false };
 }
 
 function recordHistory(nickname: string, info: CharacterInfo, refresh: boolean) {
@@ -140,13 +158,12 @@ export function useClickUpdate(ui: UpdateUI, payload: UpdatePayload) {
         if (!payload.nickname) return false;
         ui.setLoadingUpdate(true);
         try {
-            const { armory, expeditions } = await loadArmory(payload.nickname, true);
-            const info = parseArmory(armory);
+            const { info, expeditions, saved } = await loadArmory(payload.nickname, true, ui.setCharacterInfo, payload.expeditions);
             ui.setCharacterInfo(info);
             ui.setExpeditions(expeditions);
             recordHistory(payload.nickname, info, true);
-            addToast({ title: '갱신 완료', description: '캐릭터 정보를 갱신했습니다.', color: 'success' });
-            return true;
+            if (saved) addToast({ title: '갱신 완료', description: '캐릭터 정보를 갱신했습니다.', color: 'success' });
+            return saved;
         } catch (error) {
             addToast({ title: '갱신 오류', description: error instanceof Error ? error.message : '캐릭터를 불러오지 못했습니다.', color: 'danger' });
             return false;
@@ -161,29 +178,43 @@ export function handleSearch(searchValue: string, setSearched: SetStateFn<boolea
     setNickname(searchValue); setSearched(true); setLoading(true);
 }
 
-export async function loadProfile(nickname: string, ui: LoadProfileUI) {
+export async function loadProfile(nickname: string, ui: LoadProfileUI, isCurrent: () => boolean = () => true) {
     ui.setLoading(true);
     ui.setBadge(false);
     try {
-        const { armory, expeditions } = await loadArmory(nickname, false);
-        const info = parseArmory(armory);
+        const { info, expeditions } = await loadArmory(nickname, false, (freshInfo) => {
+            if (!isCurrent()) return;
+            ui.setSavingProfile(true);
+            ui.setCharacterInfo(freshInfo);
+            ui.setExpeditions([]);
+            ui.setNothing(false);
+            ui.setLoading(false);
+        });
+        if (!isCurrent()) return;
         try {
             const badgeRes = await fetch('/api/administrator/badge');
             if (badgeRes.ok) {
                 const badges: Badge[] = await badgeRes.json();
-                ui.setBadge(badges.some(badge => badge.nickname === nickname));
+                if (isCurrent()) ui.setBadge(badges.some(badge => badge.nickname === nickname));
             }
         } catch { /* 후원자 정보 조회 실패 시 기본 닉네임을 표시합니다. */ }
+        if (!isCurrent()) return;
         ui.setExpeditions(expeditions);
         ui.setCharacterInfo(info);
         ui.setNothing(false);
         ui.setSearched(true);
         recordHistory(nickname, info, false);
     } catch (error) {
+        if (!isCurrent()) return;
         ui.setCharacterInfo(null);
         ui.setNothing(true);
         addToast({ title: '조회 오류', description: error instanceof Error ? error.message : '캐릭터를 불러오지 못했습니다.', color: 'danger' });
-    } finally { ui.setLoading(false); }
+    } finally {
+        if (isCurrent()) {
+            ui.setSavingProfile(false);
+            ui.setLoading(false);
+        }
+    }
 }
 export function getTitleData(title: string): Title | undefined {
     return data.titles?.find(t => t.title === title);
