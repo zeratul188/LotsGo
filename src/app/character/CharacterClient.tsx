@@ -393,9 +393,9 @@ export default function CharacterClient() {
                             </div>
                         </div>
                     ) : (
-                        <div className="mt-8 flex w-full justify-center overflow-hidden px-4">
+                        <div className="mt-8 flex w-full justify-center px-4">
                             <div className="flex w-full max-w-[1240px] justify-center rounded-2xl bg-[#eeeeee] p-8 dark:bg-[#222222]">
-                                <div className="min-h-[60px] max-h-[80px] w-full max-w-[970px]">
+                                <div className="min-h-[100px] w-full max-w-[970px]">
                                     <LineAd isLoaded={true}/>
                                 </div>
                             </div>

@@ -162,7 +162,7 @@ export function ExpeditionsComponent({ expeditions }: ExpeditionComponentProps) 
                             </div>
                         </div>
                     </div>
-                    <div className="hidden md960:grid md960:grid-cols-2">
+                    <div className="hidden md960:grid md960:grid-cols-2 md960:items-start">
                         {characterColumns.map((characters, columnIndex) => (
                             <ExpeditionCharacterTable
                                 key={`${server}-character-column-${columnIndex}`}
