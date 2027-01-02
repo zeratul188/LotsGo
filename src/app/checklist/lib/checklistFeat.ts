@@ -18,6 +18,7 @@ import {
     updateMemo,
     updateParadisePower,
     updateParadiseCheck,
+    updateWorldBossCheck,
     updateHallsHourglassCheck,
     updateFixedContentVisibility,
     updateOtherGoldRecords
@@ -192,8 +193,10 @@ export async function loadChecklist(
                 paradisePower: 0,
                 hallsHourglassCheck: false,
                 paradiseCheck: false,
+                worldBossCheck: false,
                 hallsHourglassVisible: true,
                 paradiseVisible: true,
+                worldBossVisible: false,
                 position: 9999,
                 account: '본계정'
             }
@@ -2176,8 +2179,10 @@ export async function handleAddCharacter(
                 paradisePower: 0,
                 hallsHourglassCheck: false,
                 paradiseCheck: false,
+                worldBossCheck: false,
                 hallsHourglassVisible: true,
                 paradiseVisible: true,
+                worldBossVisible: false,
                 position: 9999,
                 account: selected
             }
@@ -2472,6 +2477,48 @@ export async function handleParadiseCheck(
     return true;
 }
 
+async function postWorldBossMutation(body: Record<string, unknown>): Promise<Response> {
+    let token = sessionStorage.getItem('token') ?? '';
+    const request = (accessToken: string) => fetch('/api/checklist/list', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify(body)
+    });
+    let response = await request(token);
+    if (response.status === 401) {
+        const refreshResponse = await fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' });
+        const refreshData = await refreshResponse.json().catch(() => null);
+        if (refreshResponse.ok && typeof refreshData?.accessToken === 'string') {
+            token = refreshData.accessToken;
+            sessionStorage.setItem('token', token);
+            response = await request(token);
+        }
+    }
+    return response;
+}
+
+export async function handleWorldBossCheck(
+    checklist: CheckCharacter[], nickname: string, isCheck: boolean, dispatch: AppDispatch
+): Promise<boolean> {
+    const userStr = sessionStorage.getItem('user');
+    const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
+    const id = storedUser ? storedUser.id : '';
+    const character = checklist.find(item => item.nickname === nickname);
+    if (!character || character.worldBossVisible !== true) return false;
+
+    const previousValue = character.worldBossCheck === true;
+    dispatch(updateWorldBossCheck({ nickname, isCheck }));
+    try {
+        const saveRes = await postWorldBossMutation({ id, nickname, isCheck, type: 'check-world-boss' });
+        if (saveRes.ok) return true;
+    } catch(error) {
+        console.error(error);
+    }
+    dispatch(updateWorldBossCheck({ nickname, isCheck: previousValue }));
+    addToast({ title: '월드보스 저장 실패', description: '체크 상태를 저장하지 못했습니다.', color: 'danger' });
+    return false;
+}
+
 export async function handleFixedContentVisibility(
     checklist: CheckCharacter[],
     nickname: string,
@@ -2487,25 +2534,31 @@ export async function handleFixedContentVisibility(
 
     const previousValue = content === 'hallsHourglass'
         ? character.hallsHourglassVisible !== false
-        : character.paradiseVisible !== false;
+        : content === 'paradise' ? character.paradiseVisible !== false : character.worldBossVisible === true;
+    const previousWorldBossCheck = character.worldBossCheck === true;
+    let isAccountConflict = false;
     dispatch(updateFixedContentVisibility({ nickname, content, isVisible }));
 
     try {
-        const saveRes = await fetch(`/api/checklist/list`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id, nickname, content, isVisible, type: 'update-fixed-content-visibility' })
-        });
+        const saveRes = content === 'worldBoss'
+            ? await postWorldBossMutation({ id, nickname, content, isVisible, type: 'update-fixed-content-visibility' })
+            : await fetch(`/api/checklist/list`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ id, nickname, content, isVisible, type: 'update-fixed-content-visibility' })
+            });
         if (saveRes.ok) return true;
+        isAccountConflict = content === 'worldBoss' && saveRes.status === 409;
     } catch(error) {
         console.error(error);
     }
 
     dispatch(updateFixedContentVisibility({ nickname, content, isVisible: previousValue }));
+    if (content === 'worldBoss' && previousValue) dispatch(updateWorldBossCheck({ nickname, isCheck: previousWorldBossCheck }));
     addToast({
-        title: '추가 콘텐츠 설정 저장 실패',
-        description: '표시 설정을 저장하지 못해 이전 상태로 되돌렸습니다.',
-        color: 'danger'
+        title: isAccountConflict ? '월드보스 중복 선택' : '추가 콘텐츠 설정 저장 실패',
+        description: isAccountConflict ? '같은 계정의 다른 캐릭터에 월드보스가 표시되어 있습니다.' : '표시 설정을 저장하지 못해 이전 상태로 되돌렸습니다.',
+        color: isAccountConflict ? 'warning' : 'danger'
     });
     return false;
 }
@@ -2789,6 +2842,7 @@ export async function handleResetChecklist(
                 otherGoldRecords: [],
                 hallsHourglassCheck: false,
                 paradiseCheck: false,
+                worldBossCheck: false,
                 weeklist: weeklist.map((list: any) => ({
                     ...list,
                     isCheck: false
@@ -2952,6 +3006,11 @@ export async function handleSelectAccount(
     setLoadingButton: SetStateFn<boolean>,
     checklist: CheckCharacter[]
 ) {
+    if (checklist[characterIndex]?.worldBossVisible === true && checklist.some((character, index) =>
+        index !== characterIndex && (character.account ?? '본계정') === selected && character.worldBossVisible === true)) {
+        addToast({ title: '계정 변경 불가', description: '해당 계정에는 이미 월드보스 캐릭터가 있습니다.', color: 'warning' });
+        return;
+    }
     const userStr = sessionStorage.getItem('user');
     const storedUser: LoginUser = userStr ? JSON.parse(userStr) : null;
     if (storedUser) {
@@ -2962,16 +3021,12 @@ export async function handleSelectAccount(
             characterIndex: characterIndex,
             account: selected
         }));
-        const res = await fetch(`/api/checklist/list`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
+        const res = await postWorldBossMutation({
                 id: id,
                 checklist: checklist,
                 type: 'update-account',
                 characterIndex: characterIndex,
                 account: selected
-            })
         });
         if (!res.ok) {
             addToast({

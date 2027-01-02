@@ -8,6 +8,24 @@ import jwt from "jsonwebtoken";
 
 const JWT_SECRET = process.env.LOSTARK_JWT_SECRET!;
 
+async function validateWorldBossAccess(req: NextRequest, id: string): Promise<NextResponse | null> {
+    const authHeader = req.headers.get('authorization');
+    if (!authHeader?.startsWith('Bearer ')) return NextResponse.json({ error: 'Login required.' }, { status: 401 });
+    let decoded: { id: string; sessionId: string };
+    try {
+        decoded = jwt.verify(authHeader.slice(7), JWT_SECRET) as { id: string; sessionId: string };
+    } catch {
+        return NextResponse.json({ error: 'Invalid login token.' }, { status: 401 });
+    }
+    if (!decoded.id || !decoded.sessionId || decoded.id !== id) return NextResponse.json({ error: 'Member mismatch.' }, { status: 403 });
+    const { adminDB } = await import('@/utiils/firebaseAdmin');
+    const sessionSnapshot = await adminDB.collection('sessions').doc(decoded.sessionId).get();
+    if (!sessionSnapshot.exists || sessionSnapshot.data()?.revoked || sessionSnapshot.data()?.userId !== decoded.id) {
+        return NextResponse.json({ error: 'Session expired.' }, { status: 401 });
+    }
+    return null;
+}
+
 export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
@@ -46,7 +64,21 @@ export async function POST(req: NextRequest) {
         const docRef = doc(firestore, "members", targetDoc.id);
         const checklist = selectChecklistCharacterFields(body.checklist);
         const updatedChecklist = [...checklist];
-        const updateChecklist = (next: unknown) => updateDoc(docRef, { checklist: selectChecklistCharacterFields(next) });
+        const updateChecklist = (next: unknown, extra: Record<string, unknown> = {}) => runTransaction(firestore, async transaction => {
+            const snapshot = await transaction.get(docRef);
+            const stored = Array.isArray(snapshot.data()?.checklist) ? snapshot.data()!.checklist as CheckCharacter[] : [];
+            const storedByNickname = new Map(stored.map(character => [character.nickname, character]));
+            const merged = selectChecklistCharacterFields(next).map(character => {
+                const previous = storedByNickname.get(character.nickname);
+                return {
+                    ...character,
+                    account: previous ? previous.account ?? '본계정' : character.account ?? '본계정',
+                    worldBossVisible: previous?.worldBossVisible === true,
+                    worldBossCheck: previous?.worldBossCheck === true
+                };
+            });
+            transaction.update(docRef, { checklist: merged, ...extra });
+        });
 
         let characterIndex = -1, checklistIndex = -1, listIndex = -1;
         
@@ -234,12 +266,34 @@ export async function POST(req: NextRequest) {
                 await updateChecklist(updatedStoredChecklist);
                 return NextResponse.json({ message: 'Paradise checklist saved.' }, { status: 200 });
             }
+            case 'check-world-boss': {
+                const accessError = await validateWorldBossAccess(req, id);
+                if (accessError) return accessError;
+                const nickname = typeof body.nickname === 'string' ? body.nickname : '';
+                if (!nickname || typeof body.isCheck !== 'boolean') return NextResponse.json({ error: 'Invalid world boss request.' }, { status: 400 });
+                const result = await runTransaction(firestore, async transaction => {
+                    const snapshot = await transaction.get(docRef);
+                    const characters = (snapshot.data()?.checklist ?? []) as CheckCharacter[];
+                    const characterIndex = findIndexByNickname(characters, nickname);
+                    if (characterIndex === -1) return 'missing';
+                    if (characters[characterIndex].worldBossVisible !== true) return 'hidden';
+                    const account = characters[characterIndex].account ?? '본계정';
+                    if (characters.some((character, index) => index !== characterIndex && (character.account ?? '본계정') === account && character.worldBossVisible === true)) return 'conflict';
+                    characters[characterIndex] = { ...characters[characterIndex], worldBossCheck: body.isCheck };
+                    transaction.update(docRef, { checklist: selectChecklistCharacterFields(characters) });
+                    return 'saved';
+                });
+                if (result === 'missing') return NextResponse.json({ error: 'Character not found.' }, { status: 404 });
+                if (result === 'hidden') return NextResponse.json({ error: 'World boss is hidden.' }, { status: 400 });
+                if (result === 'conflict') return NextResponse.json({ error: 'World boss already assigned to this account.' }, { status: 409 });
+                return NextResponse.json({ message: 'World boss checklist saved.' });
+            }
             case 'update-fixed-content-visibility': {
                 const nickname = typeof body.nickname === 'string' ? body.nickname : '';
                 const content = body.content;
                 const isVisible = body.isVisible;
 
-                if (!nickname || (content !== 'hallsHourglass' && content !== 'paradise') || typeof isVisible !== 'boolean') {
+                if (!nickname || (content !== 'hallsHourglass' && content !== 'paradise' && content !== 'worldBoss') || typeof isVisible !== 'boolean') {
                     return NextResponse.json({ error: 'Invalid fixed content visibility request.' }, { status: 400 });
                 }
 
@@ -249,6 +303,24 @@ export async function POST(req: NextRequest) {
                     return NextResponse.json({ error: 'Character not found.' }, { status: 404 });
                 }
 
+                if (content === 'worldBoss') {
+                    const accessError = await validateWorldBossAccess(req, id);
+                    if (accessError) return accessError;
+                    const result = await runTransaction(firestore, async transaction => {
+                        const snapshot = await transaction.get(docRef);
+                        const characters = (snapshot.data()?.checklist ?? []) as CheckCharacter[];
+                        const index = findIndexByNickname(characters, nickname);
+                        if (index === -1) return 'missing';
+                        const account = characters[index].account ?? '본계정';
+                        if (isVisible && characters.some((character, otherIndex) => otherIndex !== index && (character.account ?? '본계정') === account && character.worldBossVisible === true)) return 'conflict';
+                        characters[index] = { ...characters[index], worldBossVisible: isVisible, worldBossCheck: isVisible ? characters[index].worldBossCheck === true : false };
+                        transaction.update(docRef, { checklist: selectChecklistCharacterFields(characters) });
+                        return 'saved';
+                    });
+                    if (result === 'missing') return NextResponse.json({ error: 'Character not found.' }, { status: 404 });
+                    if (result === 'conflict') return NextResponse.json({ error: 'World boss already assigned to this account.' }, { status: 409 });
+                    return NextResponse.json({ message: 'Fixed content visibility saved.' });
+                }
                 const visibilityField = content === 'hallsHourglass' ? 'hallsHourglassVisible' : 'paradiseVisible';
                 const updatedStoredChecklist = storedChecklist.map((character, index) => index === characterIndex ? {
                     ...character,
@@ -258,7 +330,7 @@ export async function POST(req: NextRequest) {
                 return NextResponse.json({ message: 'Fixed content visibility saved.' }, { status: 200 });
             }
             case 'init':
-                await updateDoc(docRef, { checklist, checklistSchemaVersion: 3, daySchemaVersion: 2 });
+                await updateChecklist(checklist, { checklistSchemaVersion: 3, daySchemaVersion: 2 });
                 return NextResponse.json({ message: '데이터 추가가 정상적으로 처리도었습니다.' }, { status: 200 });
             case 'edit-day':
                 const day: Day = body.day;
@@ -402,12 +474,25 @@ export async function POST(req: NextRequest) {
                 updatedChecklist[characterIndex].otherGold = otherGold;
                 await updateChecklist(updatedChecklist);
                 return NextResponse.json({ message: '데이터 수정이 정상적으로 처리도었습니다.' }, { status: 200 });
-            case 'update-account':
-                characterIndex = body.characterIndex;
+            case 'update-account': {
+                const accessError = await validateWorldBossAccess(req, id);
+                if (accessError) return accessError;
+                const characterIndex = body.characterIndex;
                 const account = body.account;
-                updatedChecklist[characterIndex].account = account;
-                await updateChecklist(updatedChecklist);
+                if (!Number.isInteger(characterIndex) || typeof account !== 'string' || !account.trim()) return NextResponse.json({ error: 'Invalid account request.' }, { status: 400 });
+                const result = await runTransaction(firestore, async transaction => {
+                    const snapshot = await transaction.get(docRef);
+                    const characters = (snapshot.data()?.checklist ?? []) as CheckCharacter[];
+                    if (!characters[characterIndex]) return 'missing';
+                    if (characters[characterIndex].worldBossVisible === true && characters.some((character, index) => index !== characterIndex && (character.account ?? '본계정') === account && character.worldBossVisible === true)) return 'conflict';
+                    characters[characterIndex] = { ...characters[characterIndex], account };
+                    transaction.update(docRef, { checklist: selectChecklistCharacterFields(characters) });
+                    return 'saved';
+                });
+                if (result === 'missing') return NextResponse.json({ error: 'Character not found.' }, { status: 404 });
+                if (result === 'conflict') return NextResponse.json({ error: 'World boss already assigned to this account.' }, { status: 409 });
                 return NextResponse.json({ message: '데이터 수정이 정상적으로 처리도었습니다.' }, { status: 200 });
+            }
             default: 
                 return NextResponse.json({ message: '처리 종류를 선택하지 않았습니다.' }, { status: 400 });
         }

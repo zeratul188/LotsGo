@@ -43,8 +43,10 @@ export type CheckCharacter = {
     paradisePower?: number,
     hallsHourglassCheck?: boolean,
     paradiseCheck?: boolean,
+    worldBossCheck?: boolean,
     hallsHourglassVisible?: boolean,
     paradiseVisible?: boolean,
+    worldBossVisible?: boolean,
     level: number,
     combatPower: number,
     job: string,
@@ -147,7 +149,7 @@ export type UpdateParadiseCheck = {
     nickname: string,
     isCheck: boolean
 }
-export type FixedContentType = 'hallsHourglass' | 'paradise'
+export type FixedContentType = 'hallsHourglass' | 'paradise' | 'worldBoss'
 export type UpdateFixedContentVisibility = {
     nickname: string,
     content: FixedContentType,
@@ -168,8 +170,10 @@ const checklistSlice = createSlice({
                     paradisePower: Number.isFinite(charaacter.paradisePower) ? Math.max(0, Math.trunc(charaacter.paradisePower)) : 0,
                     hallsHourglassCheck: charaacter.hallsHourglassCheck ?? false,
                     paradiseCheck: charaacter.paradiseCheck ?? false,
+                    worldBossCheck: charaacter.worldBossCheck === true,
                     hallsHourglassVisible: charaacter.hallsHourglassVisible !== false,
                     paradiseVisible: charaacter.paradiseVisible !== false,
+                    worldBossVisible: charaacter.worldBossVisible === true,
                     otherGoldRecords: normalizeOtherGoldRecords(charaacter.otherGoldRecords, charaacter.otherGold),
                     otherGold: normalizeOtherGoldRecords(charaacter.otherGoldRecords, charaacter.otherGold)
                         .reduce((sum, record) => sum + record.gold, 0),
@@ -282,14 +286,21 @@ const checklistSlice = createSlice({
                 character.paradiseCheck = action.payload.isCheck;
             }
         },
+        updateWorldBossCheck(state, action: PayloadAction<UpdateParadiseCheck>) {
+            const character = state.checklist.find(item => item.nickname === action.payload.nickname);
+            if (character) character.worldBossCheck = action.payload.isCheck;
+        },
         updateFixedContentVisibility(state, action: PayloadAction<UpdateFixedContentVisibility>) {
             const character = state.checklist.find(item => item.nickname === action.payload.nickname);
             if (!character) return;
 
             if (action.payload.content === 'hallsHourglass') {
                 character.hallsHourglassVisible = action.payload.isVisible;
-            } else {
+            } else if (action.payload.content === 'paradise') {
                 character.paradiseVisible = action.payload.isVisible;
+            } else {
+                character.worldBossVisible = action.payload.isVisible;
+                if (!action.payload.isVisible) character.worldBossCheck = false;
             }
         }
     }
@@ -315,6 +326,7 @@ export const {
     updateParadisePower,
     updateHallsHourglassCheck,
     updateParadiseCheck,
+    updateWorldBossCheck,
     updateFixedContentVisibility
 } = checklistSlice.actions;
 export default checklistSlice.reducer;

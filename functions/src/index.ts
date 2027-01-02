@@ -255,6 +255,7 @@ export const resetWeekChecklist = onRequest({
           otherGold: 0,
           otherGoldRecords: [],
           paradiseCheck: false,
+          worldBossCheck: false,
           weeklist: (Array.isArray(section.weeklist) ? section.weeklist : []).map((item: any) =>
             item && typeof item === 'object' ? { ...item, isCheck: false } : item)
         };

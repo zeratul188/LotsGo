@@ -36,6 +36,8 @@ export function normalizeChecklist(value: unknown): CheckCharacter[] {
                 : 0,
             hallsHourglassCheck: item.hallsHourglassCheck === true,
             paradiseCheck: item.paradiseCheck === true,
+            worldBossCheck: item.worldBossCheck === true,
+            worldBossVisible: item.worldBossVisible === true,
             hallsHourglassVisible: item.hallsHourglassVisible !== false,
             paradiseVisible: item.paradiseVisible !== false,
             level: item.level ?? 0,

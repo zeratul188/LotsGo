@@ -29,6 +29,7 @@ import {
     getTextColorByDifficulty,
     handleDayListCheck,
     handleParadiseCheck,
+    handleWorldBossCheck,
     handleWeekBonusCheckStage,
     handleWeekCheckAll,
     handleWeekCheckStage,
@@ -39,6 +40,7 @@ import {
 import { getOtherGoldTotal } from "../lib/otherGold";
 import JobEmblemIcon from "@/Icons/JobEmblemIcon";
 import ParadiseIcon from "@/Icons/ParadiseIcon";
+import WorldBossIcon from "@/Icons/WorldBossIcon";
 import OtherGoldManager from "./OtherGoldManager";
 import AnimatedNumber from "./AnimatedNumber";
 import { CharacterMemo, CharacterParadisePower } from "./ChecklistForm";
@@ -394,9 +396,15 @@ function WeeklyContentCell({
 
 function FixedWeeklyCell({ character, checklist, characterIndex, dispatch }: { character: CheckCharacter; checklist: CheckCharacter[]; characterIndex: number; dispatch: AppDispatch }) {
     const showParadise = character.level >= 1640 && character.paradiseVisible !== false;
+    const showWorldBoss = character.worldBossVisible === true;
     return (
         <div className="flex h-full min-h-20 flex-col divide-y divide-default-200 dark:divide-white/10">
             {character.weeklist.length > 0 && <OtherTasksPopover label="주간 기타 숙제" items={character.weeklist} onCheck={index => handleWeekListCheck(checklist, characterIndex, index, dispatch)} isFixedCell/>}
+            {showWorldBoss ? (
+                <button type="button" onClick={() => void handleWorldBossCheck(checklist, character.nickname, !(character.worldBossCheck ?? false), dispatch)}
+                    className={clsx("flex min-h-0 w-full flex-1 cursor-pointer items-center justify-center gap-1 px-1 text-[11px] font-semibold leading-none transition-colors duration-[400ms] ease-out motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500", character.worldBossCheck ? "bg-red-600 text-white hover:bg-red-700 dark:bg-red-500 dark:hover:bg-red-400" : "bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-900/40")}
+                    aria-pressed={character.worldBossCheck ?? false} aria-label={`${character.nickname} 월드보스`}><WorldBossIcon className="h-4 w-4"/>월드보스</button>
+            ) : null}
             {showParadise ? (
                     <button
                         type="button"
@@ -405,7 +413,7 @@ function FixedWeeklyCell({ character, checklist, characterIndex, dispatch }: { c
                         aria-pressed={character.paradiseCheck ?? false}
                         aria-label={`${character.nickname} 낙원`}><ParadiseIcon className="h-4 w-4"/>낙원</button>
             ) : null}
-            {character.weeklist.length === 0 && !showParadise ? <span className="flex flex-1 items-center justify-center text-[10px] text-default-400">콘텐츠 없음</span> : null}
+            {character.weeklist.length === 0 && !showWorldBoss && !showParadise ? <span className="flex flex-1 items-center justify-center text-[10px] text-default-400">콘텐츠 없음</span> : null}
         </div>
     );
 }

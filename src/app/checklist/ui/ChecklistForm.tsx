@@ -60,6 +60,7 @@ import {
     getBossesByHaveContent, 
     getBossesById, 
     getBossBoundGold,
+    getBossGold,
     getBossGoldByContent, 
     getChecklistContentGoldSummary,
     getCheckedResult, 
@@ -98,6 +99,7 @@ import {
     handleUpdateCombatPower,
     loadCharacterCombatPower,
     handleParadiseCheck,
+    handleWorldBossCheck,
     handleFixedContentVisibility,
     handleSelectCharacter, 
     handleSelectAllCharacters,
@@ -145,6 +147,7 @@ import JobEmblemIcon from "@/Icons/JobEmblemIcon";
 import GoldAnalysis from "./GoldAnalysis";
 import RaidIcon from "@/Icons/RaidIcon";
 import JobAvatar from "@/Icons/JobAvatar";
+import WorldBossIcon from "@/Icons/WorldBossIcon";
 import { EditIcon } from "@/Icons/EditIcon";
 import SwitchCharacterIcon from "@/Icons/SwitchCharacterIcon";
 import { ListTurnBackIcon } from "@/Icons/ListTurnBackIcon";
@@ -160,7 +163,7 @@ type ReorderEntry<T> = {
     value: T
 }
 
-type ChecklistAnimationColor = 'primary' | 'secondary' | 'secondary-muted' | 'warning' | 'warning-muted';
+type ChecklistAnimationColor = 'primary' | 'secondary' | 'secondary-muted' | 'warning' | 'warning-muted' | 'danger';
 
 type AnimatedChecklistCheckIconProps = {
     isSelected: boolean,
@@ -192,6 +195,11 @@ const checklistAnimationColors: Record<ChecklistAnimationColor, { background: st
         background: 'bg-warning-50/70 dark:bg-warning-950/20',
         stroke: 'text-warning-200 dark:text-warning-900',
         hover: 'hover:bg-gray-100/70 dark:hover:bg-gray-900/70'
+    },
+    danger: {
+        background: 'bg-red-50/70 dark:bg-red-500/10',
+        stroke: 'text-red-200 dark:text-red-700/60',
+        hover: 'hover:bg-red-50/40 dark:hover:bg-red-950/20'
     }
 };
 
@@ -566,10 +574,10 @@ export function ChecklistStatue({
     const availableGold = Math.max(totalGold - haveGold, 0);
     const availableBoundGold = Math.max(
         filteredChecklist
-            .filter(character => character.isGold)
             .reduce((total, character) => total + character.checklist
                 .filter(item => item.isGold)
-                .reduce((sum, item) => sum + getBossBoundGold(bosses, item.name, item.items), 0), 0)
+                .reduce((sum, item) => sum + getBossBoundGold(bosses, item.name, item.items)
+                    + (character.isGold ? 0 : getBossGold(bosses, item.name, item.items)), 0), 0)
             - getAllBoundGold(bosses, filteredChecklist),
         0
     );
@@ -1922,6 +1930,15 @@ export function ChecklistComponent({
                                                 </button>
                                             </AnimatedChecklistFrame>
                                          ))}
+                                          {character.worldBossVisible === true ? (
+                                              <AnimatedChecklistFrame color="danger" isSelected={character.worldBossCheck ?? false} className={clsx("mt-2 w-full py-1", isHideCompleteContent && character.worldBossCheck ? 'hidden' : '')}>
+                                                  <Checkbox aria-label="월드보스" color="danger" size="sm" radius="full" isSelected={character.worldBossCheck ?? false} icon={AnimatedChecklistCheckIcon} classNames={{base: "w-full max-w-none", label: "flex min-w-0 flex-1 items-center justify-start text-left"}} className="relative z-10 box-border w-full max-w-none py-1.5 pl-4 pr-2.5" onValueChange={async (isCheck) => {
+                                                      await handleWorldBossCheck(checklist, character.nickname, isCheck, dispatch);
+                                                  }}>
+                                                      <span className="flex items-center gap-1.5"><WorldBossIcon className="h-4 w-4"/><span className={character.worldBossCheck ? 'line-through fadedtext' : ''}>월드보스</span></span>
+                                                  </Checkbox>
+                                              </AnimatedChecklistFrame>
+                                          ) : null}
                                           {character.level >= 1640 && character.paradiseVisible !== false ? (
                                               <AnimatedChecklistFrame
                                                   color="warning"
@@ -3036,6 +3053,9 @@ type FixedContentSettingsProps = {
 function FixedContentSettings({ checklist, index, dispatch }: FixedContentSettingsProps) {
     const [savingContent, setSavingContent] = useState<FixedContentType | null>(null);
     const character = checklist[index];
+    const worldBossOwner = checklist.find(item => item.nickname !== character.nickname
+        && (item.account ?? '본계정') === (character.account ?? '본계정')
+        && item.worldBossVisible === true);
 
     const updateVisibility = async (content: FixedContentType, isVisible: boolean) => {
         if (savingContent) return;
@@ -3052,9 +3072,15 @@ function FixedContentSettings({ checklist, index, dispatch }: FixedContentSettin
         content: FixedContentType,
         title: string,
         description: string,
-        minimumLevel: number,
+        minimumLevel?: number,
         isVisible: boolean
     }> = [
+        {
+            content: 'worldBoss',
+            title: '월드보스 표시',
+            description: worldBossOwner ? `같은 계정의 ${worldBossOwner.nickname} 캐릭터에 표시 중입니다.` : '계정당 캐릭터 1개에 주간 월드보스 체크 항목을 표시합니다.',
+            isVisible: character.worldBossVisible === true
+        },
         {
             content: 'paradise',
             title: '낙원',
@@ -3078,7 +3104,7 @@ function FixedContentSettings({ checklist, index, dispatch }: FixedContentSettin
                         <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
                                 <p className="text-sm font-semibold">{setting.title}</p>
-                                <Chip size="sm" variant="flat" color="secondary">Lv. {setting.minimumLevel} 이상</Chip>
+                                {setting.minimumLevel !== undefined ? <Chip size="sm" variant="flat" color="secondary">Lv. {setting.minimumLevel} 이상</Chip> : null}
                             </div>
                             <p className="mt-1 text-xs fadedtext">{setting.description}</p>
                             {savingContent === setting.content ? (
@@ -3090,7 +3116,7 @@ function FixedContentSettings({ checklist, index, dispatch }: FixedContentSettin
                             color="secondary"
                             size="sm"
                             isSelected={setting.isVisible}
-                            isDisabled={savingContent !== null}
+                            isDisabled={savingContent !== null || (setting.content === 'worldBoss' && !setting.isVisible && !!worldBossOwner)}
                             onValueChange={(isVisible) => updateVisibility(setting.content, isVisible)}>
                             <span className="text-xs">표시</span>
                         </Switch>
